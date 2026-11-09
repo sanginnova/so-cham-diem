@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   CalendarCheck,
   CheckCircle2,
@@ -14,6 +14,13 @@ import {
   BookOpen,
   Calendar,
   Sparkles,
+  ChevronLeft,
+  CalendarDays,
+  Copy,
+  Check,
+  Zap,
+  Filter,
+  RotateCcw,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useSubjectRoster } from '../hooks/useSubjectRoster';
@@ -28,6 +35,37 @@ import {
   calculateStudentAttendanceStats,
   exportSubjectAttendanceToExcel,
 } from '../lib/subjectAttendance';
+
+// Gợi ý tiết học thông minh theo giờ học thực tế (CĐN01 & THPT)
+function getSuggestedPeriod(): number {
+  const now = new Date();
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  if (minutes < 7 * 60 + 45) return 1;        // < 07:45 -> Tiết 1
+  if (minutes < 8 * 60 + 40) return 2;        // 07:45 - 08:40 -> Tiết 2
+  if (minutes < 9 * 60 + 35) return 3;        // 08:40 - 09:35 -> Tiết 3
+  if (minutes < 10 * 60 + 25) return 4;       // 09:35 - 10:25 -> Tiết 4
+  if (minutes < 11 * 60 + 30) return 5;       // 10:25 - 11:30 -> Tiết 5
+  if (minutes < 13 * 60 + 45) return 6;       // 11:30 - 13:45 -> Tiết 6
+  if (minutes < 14 * 60 + 35) return 7;       // 13:45 - 14:35 -> Tiết 7
+  if (minutes < 15 * 60 + 35) return 8;       // 14:35 - 15:35 -> Tiết 8
+  if (minutes < 16 * 60 + 25) return 9;       // 15:35 - 16:25 -> Tiết 9
+  return 10;                                  // > 16:25 -> Tiết 10
+}
+
+const PERIOD_INFO: Record<number, { label: string; time: string; session: 'morning' | 'afternoon' }> = {
+  1: { label: 'Tiết 1', time: '07:00 - 07:45', session: 'morning' },
+  2: { label: 'Tiết 2', time: '07:50 - 08:35', session: 'morning' },
+  3: { label: 'Tiết 3', time: '08:50 - 09:35', session: 'morning' },
+  4: { label: 'Tiết 4', time: '09:40 - 10:25', session: 'morning' },
+  5: { label: 'Tiết 5', time: '10:30 - 11:15', session: 'morning' },
+  6: { label: 'Tiết 6', time: '13:00 - 13:45', session: 'afternoon' },
+  7: { label: 'Tiết 7', time: '13:50 - 14:35', session: 'afternoon' },
+  8: { label: 'Tiết 8', time: '14:50 - 15:35', session: 'afternoon' },
+  9: { label: 'Tiết 9', time: '15:40 - 16:25', session: 'afternoon' },
+  10: { label: 'Tiết 10', time: '16:30 - 17:15', session: 'afternoon' },
+};
+
+const NOTE_PRESETS = ['Ốm', 'Có đơn', 'Bận việc gia đình', 'Đi muộn 15p', 'Trễ xe', 'Khám bệnh'];
 
 export function SubjectAttendanceView() {
   const {
@@ -52,11 +90,20 @@ export function SubjectAttendanceView() {
 
   const [viewTab, setViewTab] = useState<'session' | 'overview'>('session');
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [selectedPeriod, setSelectedPeriod] = useState<number>(1);
+  const [selectedPeriod, setSelectedPeriod] = useState<number>(() => getSuggestedPeriod());
   const [lessonTitle, setLessonTitle] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'absent_or_late' | 'present'>('all');
   const [message, setMessage] = useState('');
+  const [copiedReport, setCopiedReport] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
+  const [autoSavedTime, setAutoSavedTime] = useState<string | null>(null);
+
+  // Báo vắng nhanh theo số thứ tự (STT)
+  const [showQuickAbsentPanel, setShowQuickAbsentPanel] = useState(false);
+  const [quickAbsentInput, setQuickAbsentInput] = useState('');
+  const [quickAbsentStatus, setQuickAbsentStatus] = useState<AttendanceStatus>('excused');
+  const [quickAbsentDefaultPresent, setQuickAbsentDefaultPresent] = useState(true);
 
   // Attendance Book loaded from device storage
   const [book, setBook] = useState<SubjectAttendanceBook>(() =>
@@ -92,6 +139,34 @@ export function SubjectAttendanceView() {
   useEffect(() => {
     setLessonTitle(currentSession?.lessonTitle || '');
   }, [currentSessionId, currentSession?.lessonTitle]);
+
+  // Tự động lưu ngầm vào thiết bị (Auto-save) sau 500ms không thao tác
+  useEffect(() => {
+    if (!hasChanges) return;
+    const timer = setTimeout(() => {
+      saveDeviceSubjectAttendance(localStorage, teacherId, book);
+      setHasChanges(false);
+      const nowStr = new Date().toLocaleTimeString('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      setAutoSavedTime(nowStr);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [book, hasChanges, teacherId]);
+
+  // Chuyển ngày tiện lợi
+  const handleShiftDate = (days: number) => {
+    const d = new Date(selectedDate);
+    d.setDate(d.getDate() + days);
+    setSelectedDate(d.toISOString().slice(0, 10));
+  };
+
+  const handleSetToday = () => {
+    setSelectedDate(new Date().toISOString().slice(0, 10));
+    setSelectedPeriod(getSuggestedPeriod());
+  };
 
   // Handle status change for a student
   const handleStatusChange = (studentId: string, status: AttendanceStatus) => {
@@ -133,6 +208,14 @@ export function SubjectAttendanceView() {
     });
     setHasChanges(true);
     setMessage('');
+  };
+
+  // Cycle status on student click
+  const handleCycleStatus = (studentId: string) => {
+    const cycleOrder: AttendanceStatus[] = ['present', 'excused', 'unexcused', 'late', 'truant'];
+    const currentStatus = currentSession?.records[studentId]?.status || 'present';
+    const nextIdx = (cycleOrder.indexOf(currentStatus) + 1) % cycleOrder.length;
+    handleStatusChange(studentId, cycleOrder[nextIdx]);
   };
 
   // Handle note change for a student
@@ -209,14 +292,93 @@ export function SubjectAttendanceView() {
       };
     });
     setHasChanges(true);
-    setMessage('Đã đánh dấu tất cả học sinh có mặt.');
+    setMessage('✓ Đã đánh dấu tất cả học sinh có mặt.');
   };
 
-  // Save changes to device storage
+  // Quick Action: Báo vắng nhanh theo STT
+  const handleApplyQuickAbsent = () => {
+    if (!quickAbsentInput.trim()) {
+      setMessage('Vui lòng nhập ít nhất 1 số thứ tự (STT).');
+      return;
+    }
+
+    // Tách chuỗi theo dấu phẩy, khoảng trắng, chấm phẩy
+    const rawNumbers = quickAbsentInput
+      .split(/[,;\s]+/)
+      .map(item => parseInt(item.trim(), 10))
+      .filter(num => !isNaN(num) && num >= 1 && num <= activeStudents.length);
+
+    if (rawNumbers.length === 0) {
+      setMessage(`Không tìm thấy STT hợp lệ (STT phải từ 1 đến ${activeStudents.length}).`);
+      return;
+    }
+
+    const absentStudentIds = new Set(
+      rawNumbers.map(stt => activeStudents[stt - 1].id)
+    );
+
+    setBook(prev => {
+      const existingSession = prev.sessions[currentSessionId] || {
+        id: currentSessionId,
+        date: selectedDate,
+        periodNumber: selectedPeriod,
+        lessonTitle: lessonTitle.trim(),
+        records: {},
+        updatedAt: new Date().toISOString(),
+      };
+
+      const updatedRecords: Record<string, StudentAttendanceEntry> = {
+        ...existingSession.records,
+      };
+
+      activeStudents.forEach(s => {
+        if (absentStudentIds.has(s.id)) {
+          updatedRecords[s.id] = {
+            status: quickAbsentStatus,
+            note: updatedRecords[s.id]?.note || '',
+          };
+        } else if (quickAbsentDefaultPresent) {
+          // Các bạn khác nếu chưa có bản ghi thì cho có mặt
+          if (!updatedRecords[s.id]) {
+            updatedRecords[s.id] = {
+              status: 'present',
+              note: '',
+            };
+          }
+        }
+      });
+
+      return {
+        ...prev,
+        sessions: {
+          ...prev.sessions,
+          [currentSessionId]: {
+            ...existingSession,
+            lessonTitle: lessonTitle.trim(),
+            records: updatedRecords,
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      };
+    });
+
+    setHasChanges(true);
+    setMessage(`✓ Đã đánh dấu vắng [${ATTENDANCE_STATUSES[quickAbsentStatus].label}] cho STT: ${rawNumbers.join(', ')}.`);
+    setQuickAbsentInput('');
+    setShowQuickAbsentPanel(false);
+  };
+
+  // Save changes to device storage immediately
   const handleSave = () => {
     saveDeviceSubjectAttendance(localStorage, teacherId, book);
     setHasChanges(false);
-    setMessage('Đã lưu dữ liệu điểm danh trên thiết bị này thành công.');
+    const nowStr = new Date().toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    setAutoSavedTime(nowStr);
+    setMessage('✓ Đã lưu dữ liệu điểm danh trên thiết bị này thành công.');
   };
 
   // Export to Excel
@@ -228,20 +390,60 @@ export function SubjectAttendanceView() {
         className: classConfig.className,
         teacherName,
       });
-      setMessage('Đã xuất file Excel điểm danh chuyên cần thành công.');
+      setMessage('✓ Đã xuất file Excel điểm danh chuyên cần thành công.');
     } catch (err) {
       alert(`Lỗi khi xuất file Excel: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
-  // Filter students by query
-  const filteredStudents = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return activeStudents;
-    return activeStudents.filter(
-      s => s.fullName.toLowerCase().includes(q) || s.studentCode.toLowerCase().includes(q)
-    );
-  }, [activeStudents, searchQuery]);
+  // Sao chép báo cáo tiết dạy nhanh (dành cho Zalo GVCN / Sổ đầu bài)
+  const handleCopySessionReport = () => {
+    const absentList: { stt: number; name: string; status: AttendanceStatus; note?: string }[] = [];
+
+    activeStudents.forEach((student, idx) => {
+      const rec = currentSession?.records[student.id];
+      const st = rec?.status || 'present';
+      if (st !== 'present') {
+        absentList.push({
+          stt: idx + 1,
+          name: student.fullName,
+          status: st,
+          note: rec?.note,
+        });
+      }
+    });
+
+    const formattedDate = selectedDate.split('-').reverse().join('/');
+    const pInfo = PERIOD_INFO[selectedPeriod];
+
+    const lines = [
+      `📋 BÁO CÁO ĐIỂM DANH TIẾT HỌC`,
+      `• Lớp: ${classConfig.className || '10A8'} | Môn: ${subjectName}`,
+      `• Tiết dạy: ${pInfo?.label || `Tiết ${selectedPeriod}`} (${pInfo?.time || ''}) - Ngày ${formattedDate}`,
+      `• GV bộ môn: ${teacherName}`,
+      `• Sĩ số: ${sessionStats.present}/${sessionStats.total} HS có mặt (Vắng: ${sessionStats.absentTotal}, Muộn: ${sessionStats.late})`,
+    ];
+
+    if (absentList.length > 0) {
+      lines.push(`\n📝 DANH SÁCH VẮNG / NGHỈ:`);
+      absentList.forEach(item => {
+        const statusLabel = ATTENDANCE_STATUSES[item.status].label;
+        const noteStr = item.note ? ` - Lý do: ${item.note}` : '';
+        lines.push(`  + STT ${item.stt}: ${item.name} (${statusLabel})${noteStr}`);
+      });
+    } else {
+      lines.push(`\n✅ 100% Học sinh có mặt đầy đủ, đúng giờ.`);
+    }
+
+    if (lessonTitle.trim()) {
+      lines.push(`\n📖 Nội dung bài dạy: ${lessonTitle.trim()}`);
+    }
+
+    navigator.clipboard.writeText(lines.join('\n'));
+    setCopiedReport(true);
+    setMessage('✓ Đã sao chép báo cáo tiết học vào bộ nhớ tạm! Sẵn sàng dán vào Zalo hoặc Sổ đầu bài.');
+    setTimeout(() => setCopiedReport(false), 2500);
+  };
 
   // Current session statistics
   const sessionStats = useMemo(() => {
@@ -272,6 +474,34 @@ export function SubjectAttendanceView() {
     };
   }, [activeStudents, currentSession]);
 
+  // Filter students by query and status filter
+  const filteredStudents = useMemo(() => {
+    let result = activeStudents;
+
+    // Filter by query
+    const q = searchQuery.toLowerCase().trim();
+    if (q) {
+      result = result.filter(
+        s => s.fullName.toLowerCase().includes(q) || s.studentCode.toLowerCase().includes(q)
+      );
+    }
+
+    // Filter by status tab
+    if (statusFilter === 'absent_or_late') {
+      result = result.filter(s => {
+        const st = currentSession?.records[s.id]?.status || 'present';
+        return st !== 'present';
+      });
+    } else if (statusFilter === 'present') {
+      result = result.filter(s => {
+        const st = currentSession?.records[s.id]?.status || 'present';
+        return st === 'present';
+      });
+    }
+
+    return result;
+  }, [activeStudents, searchQuery, statusFilter, currentSession]);
+
   if (rosterError) {
     return <div role="alert" className="p-6 text-rose-700 bg-rose-50 rounded-xl">{rosterError}</div>;
   }
@@ -286,60 +516,92 @@ export function SubjectAttendanceView() {
   }
 
   const totalSessionsCount = Object.keys(book.sessions).length;
+  const currentPeriodInfo = PERIOD_INFO[selectedPeriod];
 
   return (
     <section className="space-y-4">
       {/* ── Page Header ── */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-blue-600 flex items-center justify-center text-white shadow-md shadow-purple-500/25">
+          <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-emerald-600 via-teal-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-emerald-500/25">
             <CalendarCheck className="h-5 w-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight">
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
                 Điểm danh bộ môn {subjectName}
               </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
                 Lớp {classConfig.className}
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Năm học {classConfig.schoolYear} · GV: <strong>{teacherName}</strong> · Đã ghi nhận <strong>{totalSessionsCount}</strong> tiết học
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+              <span>Năm học {classConfig.schoolYear}</span>
+              <span>·</span>
+              <span>GV: <strong>{teacherName}</strong></span>
+              <span>·</span>
+              <span>Đã lưu <strong>{totalSessionsCount}</strong> tiết học</span>
+              {autoSavedTime && (
+                <>
+                  <span>·</span>
+                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold inline-flex items-center gap-1">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Đã tự động lưu ({autoSavedTime})
+                  </span>
+                </>
+              )}
             </p>
           </div>
         </div>
 
-        {/* Buttons Action */}
+        {/* Action Buttons Top */}
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Nút sao chép báo cáo tiết học */}
+          <button
+            type="button"
+            onClick={handleCopySessionReport}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer shadow-sm ${
+              copiedReport
+                ? 'bg-emerald-700 text-white ring-2 ring-emerald-400'
+                : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+            }`}
+            title="Sao chép báo cáo sĩ số & học sinh vắng để dán vào Zalo hoặc Sổ đầu bài"
+          >
+            {copiedReport ? <Check className="h-4 w-4 text-white" /> : <Copy className="h-4 w-4 text-emerald-600" />}
+            <span>{copiedReport ? 'Đã sao chép!' : 'Sao chép báo cáo'}</span>
+          </button>
+
+          {/* Nút Xuất Excel */}
           <button
             type="button"
             onClick={handleExportExcel}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition active:scale-95 cursor-pointer"
+            title="Xuất bảng điểm danh chuyên cần ra file Excel"
           >
             <FileSpreadsheet className="h-4 w-4" />
-            <span>Xuất Excel chuyên cần</span>
+            <span className="hidden sm:inline">Xuất Excel</span>
           </button>
 
+          {/* Nút Lưu thủ công */}
           <button
             type="button"
             onClick={handleSave}
             className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white shadow-md transition active:scale-95 cursor-pointer ${
               hasChanges
-                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 shadow-purple-500/25 animate-pulse'
+                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-emerald-500/25 animate-pulse'
                 : 'bg-slate-700 hover:bg-slate-800'
             }`}
           >
             <Save className="h-4 w-4" />
-            <span>{hasChanges ? 'Lưu điểm danh (Có thay đổi)' : 'Đã lưu'}</span>
+            <span>{hasChanges ? 'Lưu điểm danh' : 'Đã lưu'}</span>
           </button>
         </div>
       </div>
 
       {message && (
-        <div role="status" className="p-3 text-sm rounded-xl border border-purple-200 bg-purple-50 dark:bg-purple-950/30 text-purple-900 dark:text-purple-200 flex items-center justify-between">
-          <span>{message}</span>
-          <button type="button" onClick={() => setMessage('')} className="text-xs underline text-purple-700">Đóng</button>
+        <div role="status" className="p-3 text-sm rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200 flex items-center justify-between animate-in fade-in">
+          <span className="font-medium">{message}</span>
+          <button type="button" onClick={() => setMessage('')} className="text-xs font-bold underline text-emerald-700 cursor-pointer">Đóng</button>
         </div>
       )}
 
@@ -348,9 +610,9 @@ export function SubjectAttendanceView() {
         <button
           type="button"
           onClick={() => setViewTab('session')}
-          className={`px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 ${
+          className={`px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 cursor-pointer ${
             viewTab === 'session'
-              ? 'bg-purple-600 text-white shadow-xs'
+              ? 'bg-emerald-600 text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
           }`}
         >
@@ -361,9 +623,9 @@ export function SubjectAttendanceView() {
         <button
           type="button"
           onClick={() => setViewTab('overview')}
-          className={`px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 ${
+          className={`px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 cursor-pointer ${
             viewTab === 'overview'
-              ? 'bg-purple-600 text-white shadow-xs'
+              ? 'bg-emerald-600 text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
           }`}
         >
@@ -372,44 +634,50 @@ export function SubjectAttendanceView() {
         </button>
       </div>
 
-      {/* ── VIEW 1: ĐIỂM DANH THEO TIẾT DẠY ── */}
+      {/* ── VIEW 1: ĐIỂM DANH THEO TIẾT DẠY (TỐI ƯU CỰC KỲ THUẬN TIỆN) ── */}
       {viewTab === 'session' && (
         <div className="space-y-4">
           {/* Controls Bar */}
-          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3.5">
+            {/* Hàng 1: Bộ chọn Ngày thông minh + Tiết học + Nội dung bài dạy */}
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
-                <label htmlFor="attendance-date" className="text-xs font-bold text-slate-500 whitespace-nowrap">
-                  Ngày dạy:
-                </label>
+              {/* Ngày dạy với nút Lùi/Tiến/Hôm nay */}
+              <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => handleShiftDate(-1)}
+                  className="p-1 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                  title="Ngày trước"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
                 <input
                   id="attendance-date"
                   type="date"
                   value={selectedDate}
                   onChange={e => setSelectedDate(e.target.value)}
-                  className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm font-semibold"
+                  className="bg-transparent border-0 text-xs font-bold px-1 text-slate-800 dark:text-slate-100 focus:outline-hidden"
                 />
-              </div>
-
-              <div className="flex items-center gap-2">
-                <label htmlFor="attendance-period" className="text-xs font-bold text-slate-500 whitespace-nowrap">
-                  Tiết:
-                </label>
-                <select
-                  id="attendance-period"
-                  value={selectedPeriod}
-                  onChange={e => setSelectedPeriod(Number(e.target.value))}
-                  className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm font-semibold"
+                <button
+                  type="button"
+                  onClick={() => handleShiftDate(1)}
+                  className="p-1 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                  title="Ngày sau"
                 >
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(p => (
-                    <option key={p} value={p}>
-                      Tiết {p} ({p <= 5 ? 'Sáng' : 'Chiều'})
-                    </option>
-                  ))}
-                </select>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSetToday}
+                  className="px-2 py-0.5 rounded-lg text-3xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer"
+                  title="Trở về ngày hôm nay"
+                >
+                  Hôm nay
+                </button>
               </div>
 
-              <div className="flex-1 min-w-[200px]">
+              {/* Ô nhập nội dung bài dạy */}
+              <div className="flex-1 min-w-[220px]">
                 <input
                   type="text"
                   placeholder="Nội dung bài dạy (VD: Bài 4: Phương trình bậc hai)..."
@@ -418,39 +686,224 @@ export function SubjectAttendanceView() {
                     setLessonTitle(e.target.value);
                     setHasChanges(true);
                   }}
-                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm"
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs sm:text-sm font-medium"
                 />
               </div>
 
-              <button
-                type="button"
-                onClick={handleMarkAllPresent}
-                className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <UserCheck className="h-4 w-4" />
-                <span>Tất cả có mặt</span>
-              </button>
+              {/* Các nút hành động nhanh */}
+              <div className="flex items-center gap-2">
+                {/* Nút Tất cả có mặt */}
+                <button
+                  type="button"
+                  onClick={handleMarkAllPresent}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+                  title="Đánh dấu tất cả học sinh trong lớp là có mặt"
+                >
+                  <UserCheck className="h-4 w-4" />
+                  <span>Tất cả có mặt</span>
+                </button>
+
+                {/* Nút Báo vắng nhanh theo STT */}
+                <button
+                  type="button"
+                  onClick={() => setShowQuickAbsentPanel(!showQuickAbsentPanel)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer flex items-center gap-1.5 whitespace-nowrap border ${
+                    showQuickAbsentPanel
+                      ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                      : 'bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+                  }`}
+                  title="Gõ nhanh số thứ tự các học sinh vắng (tiết kiệm thời gian)"
+                >
+                  <Zap className="h-3.5 w-3.5 fill-current" />
+                  <span>Báo vắng theo STT</span>
+                </button>
+              </div>
             </div>
 
-            {/* Session Summary Badges */}
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-xs font-bold">
-              <span className="text-slate-500">Sĩ số: <strong>{sessionStats.total}</strong> HS</span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                Có mặt: {sessionStats.present}
+            {/* Hàng 2: THANH CHỌN TIẾT HỌC NHANH 1 CHẠM (1 - 10) */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+              <span className="text-3xs font-extrabold uppercase text-slate-400 shrink-0">
+                Tiết học:
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-                Phép (P): {sessionStats.excused}
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="text-3xs font-bold text-slate-500 mr-1 hidden sm:inline">Sáng:</span>
+                {[1, 2, 3, 4, 5].map(p => {
+                  const isSelected = selectedPeriod === p;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setSelectedPeriod(p)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer shrink-0 ${
+                        isSelected
+                          ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-300'
+                          : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                      }`}
+                      title={`${PERIOD_INFO[p].label} (${PERIOD_INFO[p].time})`}
+                    >
+                      T{p}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 shrink-0 mx-1" />
+
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="text-3xs font-bold text-slate-500 mr-1 hidden sm:inline">Chiều:</span>
+                {[6, 7, 8, 9, 10].map(p => {
+                  const isSelected = selectedPeriod === p;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setSelectedPeriod(p)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer shrink-0 ${
+                        isSelected
+                          ? 'bg-indigo-600 text-white shadow-xs ring-2 ring-indigo-300'
+                          : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                      }`}
+                      title={`${PERIOD_INFO[p].label} (${PERIOD_INFO[p].time})`}
+                    >
+                      T{p}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="text-3xs text-slate-400 ml-2 hidden lg:inline">
+                Đang chọn: <strong>{currentPeriodInfo?.label}</strong> ({currentPeriodInfo?.time})
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
-                Không phép (KP): {sessionStats.unexcused}
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
-                Muộn (M): {sessionStats.late}
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-red-200 text-red-900 dark:bg-red-950/90 dark:text-red-300 border border-red-400 dark:border-red-800">
-                Bỏ tiết (BT): {sessionStats.truant}
-              </span>
+            </div>
+
+            {/* BẢNG BÁO VẮNG NHANH THEO STT (DRAWER KHI MỞ) */}
+            {showQuickAbsentPanel && (
+              <div className="p-3 bg-amber-50/90 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-800 text-xs space-y-2 animate-in fade-in duration-150">
+                <div className="flex items-center justify-between font-bold text-amber-900 dark:text-amber-200">
+                  <div className="flex items-center gap-1.5">
+                    <Zap className="h-4 w-4 text-amber-600" />
+                    <span>⚡ Báo vắng nhanh theo số thứ tự (Tiết kiệm 90% thời gian điểm danh)</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickAbsentPanel(false)}
+                    className="text-amber-700 hover:underline cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex-1 min-w-[200px]">
+                    <input
+                      type="text"
+                      placeholder="Nhập STT học sinh vắng, cách nhau bởi dấu phẩy (VD: 3, 12, 25)..."
+                      value={quickAbsentInput}
+                      onChange={e => setQuickAbsentInput(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') handleApplyQuickAbsent();
+                      }}
+                      className="w-full bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-900 dark:text-white"
+                      autoFocus
+                    />
+                  </div>
+
+                  {/* Trạng thái áp dụng */}
+                  <div className="flex items-center gap-1">
+                    {(['excused', 'unexcused', 'late', 'truant'] as AttendanceStatus[]).map(st => {
+                      const isSel = quickAbsentStatus === st;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setQuickAbsentStatus(st)}
+                          className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold transition cursor-pointer ${
+                            isSel
+                              ? ATTENDANCE_STATUSES[st].buttonClass + ' shadow-xs ring-1 ring-white'
+                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {ATTENDANCE_STATUSES[st].short} - {ATTENDANCE_STATUSES[st].label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleApplyQuickAbsent}
+                    className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer active:scale-95"
+                  >
+                    Áp dụng
+                  </button>
+                </div>
+
+                <p className="text-3xs text-amber-700/80 dark:text-amber-400">
+                  Mẹo: Khi lớp trưởng báo danh (VD: "Vắng số 5, số 18"), thầy cô chỉ cần gõ <strong>5, 18</strong> rồi nhấn <strong>Áp dụng</strong>. Toàn bộ các học sinh còn lại sẽ tự động được giữ là Có mặt!
+                </p>
+              </div>
+            )}
+
+            {/* Session Summary Badges & Quick View Filter Tabs */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-xs font-bold">
+              {/* Badges tổng số */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-slate-500">Sĩ số: <strong>{sessionStats.total}</strong> HS</span>
+                <span className="text-slate-300 dark:text-slate-700">·</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                  Có mặt: {sessionStats.present}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                  Phép (P): {sessionStats.excused}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
+                  Không phép (KP): {sessionStats.unexcused}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
+                  Muộn (M): {sessionStats.late}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-red-200 text-red-900 dark:bg-red-950/90 dark:text-red-300 border border-red-400 dark:border-red-800">
+                  Bỏ tiết (BT): {sessionStats.truant}
+                </span>
+              </div>
+
+              {/* Lọc nhanh danh sách */}
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 text-3xs">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('all')}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                    statusFilter === 'all'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Tất cả ({activeStudents.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('absent_or_late')}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                    statusFilter === 'absent_or_late'
+                      ? 'bg-rose-600 text-white shadow-2xs'
+                      : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50'
+                  }`}
+                  title="Chỉ hiển thị các em học sinh vắng hoặc đi muộn để rà soát"
+                >
+                  Vắng/Muộn ({sessionStats.absentTotal + sessionStats.late})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('present')}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                    statusFilter === 'present'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50'
+                  }`}
+                >
+                  Có mặt ({sessionStats.present})
+                </button>
+              </div>
             </div>
           </div>
 
@@ -459,83 +912,135 @@ export function SubjectAttendanceView() {
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
-              placeholder="Tìm học sinh theo tên hoặc mã..."
+              placeholder="Tìm theo tên học sinh hoặc mã HS..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm shadow-2xs font-medium"
             />
           </div>
 
           {/* Student Attendance Table */}
           <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-purple-50 dark:bg-purple-950/50 text-purple-900 dark:text-purple-200 border-b border-purple-100 dark:border-purple-900">
+            <table className="w-full text-xs sm:text-sm text-left">
+              <thead className="bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10 font-bold">
                 <tr>
                   <th className="p-3 w-12 text-center">STT</th>
                   <th className="p-3 w-28">Mã HS</th>
                   <th className="p-3 min-w-[180px]">Họ và tên</th>
-                  <th className="p-3 text-center min-w-[320px]">Trạng thái điểm danh tiết {selectedPeriod}</th>
-                  <th className="p-3 min-w-[180px]">Ghi chú (lý do)</th>
+                  <th className="p-3 text-center min-w-[340px]">
+                    Trạng thái ({currentPeriodInfo?.label || `Tiết ${selectedPeriod}`})
+                  </th>
+                  <th className="p-3 min-w-[200px]">Ghi chú / Lý do vắng</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredStudents.map((student, idx) => {
-                  const rec = currentSession?.records[student.id];
-                  const currentStatus: AttendanceStatus = rec?.status || 'present';
+                {filteredStudents.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="p-8 text-center text-slate-400 text-xs">
+                      Không tìm thấy học sinh nào phù hợp bộ lọc.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredStudents.map((student) => {
+                    // STT chuẩn theo danh sách đầy đủ của lớp
+                    const originalIndex = activeStudents.findIndex(s => s.id === student.id) + 1;
+                    const rec = currentSession?.records[student.id];
+                    const currentStatus: AttendanceStatus = rec?.status || 'present';
 
-                  return (
-                    <tr
-                      key={student.id}
-                      className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition ${
-                        currentStatus === 'unexcused' || currentStatus === 'truant'
-                          ? 'bg-rose-50/40 dark:bg-rose-950/10'
-                          : currentStatus === 'excused'
-                          ? 'bg-amber-50/40 dark:bg-amber-950/10'
-                          : ''
-                      }`}
-                    >
-                      <td className="p-3 text-center text-slate-500 font-mono text-xs">{idx + 1}</td>
-                      <td className="p-3 font-mono text-xs font-bold text-slate-600 dark:text-slate-400">
-                        {student.studentCode || '—'}
-                      </td>
-                      <td className="p-3 font-semibold text-slate-900 dark:text-slate-100">
-                        {student.fullName}
-                      </td>
-                      <td className="p-3">
-                        <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                          {(Object.keys(ATTENDANCE_STATUSES) as AttendanceStatus[]).map(st => {
-                            const info = ATTENDANCE_STATUSES[st];
-                            const isSelected = currentStatus === st;
+                    return (
+                      <tr
+                        key={student.id}
+                        className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition ${
+                          currentStatus === 'unexcused' || currentStatus === 'truant'
+                            ? 'bg-rose-50/50 dark:bg-rose-950/20'
+                            : currentStatus === 'excused'
+                            ? 'bg-amber-50/50 dark:bg-amber-950/20'
+                            : currentStatus === 'late'
+                            ? 'bg-purple-50/50 dark:bg-purple-950/20'
+                            : ''
+                        }`}
+                      >
+                        {/* STT */}
+                        <td className="p-3 text-center text-slate-500 font-mono text-xs font-bold">
+                          {originalIndex}
+                        </td>
 
-                            return (
-                              <button
-                                key={st}
-                                type="button"
-                                onClick={() => handleStatusChange(student.id, st)}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                                  isSelected
-                                    ? `${info.buttonClass} shadow-xs scale-105`
-                                    : 'border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        {/* Mã HS */}
+                        <td className="p-3 font-mono text-xs font-bold text-slate-600 dark:text-slate-400">
+                          {student.studentCode || '—'}
+                        </td>
+
+                        {/* Tên HS */}
+                        <td className="p-3 font-semibold text-slate-900 dark:text-slate-100">
+                          <div className="flex items-center gap-1.5">
+                            <span>{student.fullName}</span>
+                            {currentStatus !== 'present' && (
+                              <span
+                                className={`text-3xs px-1.5 py-0.2 rounded-md font-extrabold uppercase ${
+                                  ATTENDANCE_STATUSES[currentStatus].badgeClass
                                 }`}
                               >
-                                {info.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </td>
-                      <td className="p-3">
-                        <input
-                          type="text"
-                          placeholder="Lý do..."
-                          value={rec?.note || ''}
-                          onChange={e => handleNoteChange(student.id, e.target.value)}
-                          className="w-full text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1"
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
+                                {ATTENDANCE_STATUSES[currentStatus].short}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Bảng nút trạng thái 1 chạm */}
+                        <td className="p-3">
+                          <div className="flex items-center justify-center gap-1 flex-wrap">
+                            {(Object.keys(ATTENDANCE_STATUSES) as AttendanceStatus[]).map(st => {
+                              const info = ATTENDANCE_STATUSES[st];
+                              const isSelected = currentStatus === st;
+
+                              return (
+                                <button
+                                  key={st}
+                                  type="button"
+                                  onClick={() => handleStatusChange(student.id, st)}
+                                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                                    isSelected
+                                      ? `${info.buttonClass} shadow-xs scale-105 ring-1 ring-black/20 dark:ring-white/30`
+                                      : 'border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                  }`}
+                                  title={`${info.label} (${info.short})`}
+                                >
+                                  {info.short} - {info.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </td>
+
+                        {/* Ô ghi chú kèm gợi ý nhanh */}
+                        <td className="p-3 space-y-1">
+                          <input
+                            type="text"
+                            placeholder="Lý do..."
+                            value={rec?.note || ''}
+                            onChange={e => handleNoteChange(student.id, e.target.value)}
+                            className="w-full text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1 font-medium"
+                          />
+                          {/* Gợi ý lý do 1 chạm khi vắng */}
+                          {currentStatus !== 'present' && !rec?.note && (
+                            <div className="flex items-center gap-1 flex-wrap">
+                              {NOTE_PRESETS.slice(0, 4).map(preset => (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  onClick={() => handleNoteChange(student.id, preset)}
+                                  className="text-3xs px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition cursor-pointer"
+                                >
+                                  +{preset}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -556,8 +1061,8 @@ export function SubjectAttendanceView() {
           </div>
 
           <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-purple-50 dark:bg-purple-950/50 text-purple-900 dark:text-purple-200 border-b border-purple-100 dark:border-purple-900">
+            <table className="w-full text-xs sm:text-sm text-left">
+              <thead className="bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-bold">
                 <tr>
                   <th className="p-3 w-12 text-center">STT</th>
                   <th className="p-3 w-28">Mã HS</th>
@@ -584,14 +1089,14 @@ export function SubjectAttendanceView() {
                         stats.isBannedWarning ? 'bg-red-50/60 dark:bg-red-950/20' : ''
                       }`}
                     >
-                      <td className="p-3 text-center text-slate-500 font-mono text-xs">{idx + 1}</td>
+                      <td className="p-3 text-center text-slate-500 font-mono text-xs font-bold">{idx + 1}</td>
                       <td className="p-3 font-mono text-xs font-bold text-slate-600 dark:text-slate-400">
                         {student.studentCode || '—'}
                       </td>
                       <td className="p-3 font-semibold text-slate-900 dark:text-slate-100">
                         {student.fullName}
                       </td>
-                      <td className="p-3 text-center font-mono">{stats.totalSessionsHeld}</td>
+                      <td className="p-3 text-center font-mono font-medium">{stats.totalSessionsHeld}</td>
                       <td className="p-3 text-center font-mono font-bold text-emerald-600">{stats.presentCount}</td>
                       <td className="p-3 text-center font-mono text-amber-600">{stats.excusedCount || '—'}</td>
                       <td className="p-3 text-center font-mono text-rose-600">{stats.unexcusedCount || '—'}</td>
@@ -601,7 +1106,7 @@ export function SubjectAttendanceView() {
                         {stats.totalAbsencePeriods || '—'}
                       </td>
                       <td className="p-3 text-center font-mono font-bold">
-                        <span className={stats.absencePercent >= 20 ? 'text-red-600' : 'text-slate-600'}>
+                        <span className={stats.absencePercent >= 20 ? 'text-red-600' : 'text-slate-600 dark:text-slate-300'}>
                           {stats.absencePercent}%
                         </span>
                       </td>

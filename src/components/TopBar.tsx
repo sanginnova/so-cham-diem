@@ -8,6 +8,7 @@ import {
   ChevronDown,
   UserCog,
   UserCheck,
+  CalendarCheck,
   Settings,
   LogOut,
   Sparkles,
@@ -210,6 +211,23 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* ── ZONE 3: RIGHT (Primary Action + Contextual Utilities + Sync + Profile) ── */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          {/* QUICK ACTION: 'Điểm danh' (Thuận tiện 1 chạm từ mọi màn hình) */}
+          {!inspectorModeClass && userRole !== 'guest' && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('subject-attendance')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl shadow-xs active:scale-95 transition-all cursor-pointer tracking-wide ${
+                activeTab === 'subject-attendance'
+                  ? 'bg-emerald-600 text-white ring-2 ring-emerald-400 ring-offset-1 dark:ring-offset-slate-900'
+                  : 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+              }`}
+              title="Điểm danh chuyên cần tiết học"
+            >
+              <CalendarCheck className="h-4 w-4 stroke-[2.2]" />
+              <span className="hidden xs:inline">Điểm danh</span>
+            </button>
+          )}
+
           {/* PRIMARY ACTION: '+ Ghi nhận' */}
           {!academicMode && !inspectorModeClass && userRole !== 'guest' && (
             <button
@@ -247,6 +265,18 @@ export const TopBar: React.FC<TopBarProps> = ({
                   <div className="px-3.5 py-1.5 text-3xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-800">
                     Công cụ & Tiện ích
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsUtilitiesOpen(false);
+                      onNavigateTab('subject-attendance');
+                    }}
+                    className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-emerald-700 dark:text-emerald-300 flex items-center gap-2.5 transition cursor-pointer font-medium"
+                  >
+                    <CalendarCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>📋 Điểm danh tiết học</span>
+                  </button>
 
                   <button
                     type="button"

@@ -118,7 +118,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   // Logical groups for a compact, executive navigation experience
   const navGroups: NavGroup[] = [
-    // Phân hệ 1: Điểm Học Lực (Chuyên môn)
+    // Phân hệ 1: Điểm Học Lực & Điểm Danh (Chuyên môn)
     ...(['teacher', 'admin', 'owner'].includes(userRole)
       ? [
           {
@@ -126,6 +126,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             label: `Điểm Học Lực (15'·30'·1 tiết)`,
             icon: BookOpen,
             defaultTab: 'gradebook' as TabType,
+          },
+          {
+            id: 'subject-attendance',
+            label: 'Điểm danh tiết học',
+            icon: CalendarCheck,
+            defaultTab: 'subject-attendance' as TabType,
           },
         ]
       : []),
