@@ -150,7 +150,9 @@ export async function getClassConfigFromCloud(teacherId: string): Promise<ClassC
     const snap = await getDocs(q);
     if (!snap.empty) {
       const configs = snap.docs.map(item => item.data() as ClassConfig);
-      return configs.find(config => config.scopeVersion !== 2) || configs.sort((a, b) => a.id.localeCompare(b.id))[0];
+      const homerooms = configs.filter(config => config.classType !== 'subject');
+      const preferredPool = homerooms.length > 0 ? homerooms : configs;
+      return preferredPool.find(config => config.scopeVersion !== 2) || preferredPool.sort((a, b) => a.id.localeCompare(b.id))[0];
     }
     return null;
   } catch (error) {

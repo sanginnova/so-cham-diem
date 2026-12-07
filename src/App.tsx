@@ -42,7 +42,7 @@ import { ExportAllGradebooksModal } from './components/ExportAllGradebooksModal'
 import { initNativeShell } from './lib/nativeBridge';
 
 function MainApp() {
-  const { classConfig, userRole, activeAccount, isAuthLoading, selectWorkspaceClass } = useApp();
+  const { classConfig, workspaceClasses, userRole, activeAccount, isAuthLoading, selectWorkspaceClass } = useApp();
 
   // Khởi tạo shell Native (Phím Back phần cứng, Status Bar) khi chạy trên app Android
   useEffect(() => {
@@ -52,9 +52,40 @@ function MainApp() {
   const [activeTab, setActiveTabState] = useState<TabType>(() => {
     return userRole === 'guest' || new URLSearchParams(window.location.search).has('report') ? 'portal' : 'dashboard';
   });
+
+  const switchToHomeroomClassIfNeeded = () => {
+    if (classConfig.classType !== 'subject' || userRole === 'monitor') return;
+    const homerooms = workspaceClasses.filter((c) => c.classType !== 'subject');
+    if (homerooms.length === 0) return;
+    let lastHomeroomId = '';
+    try {
+      if (activeAccount?.uid) {
+        lastHomeroomId = localStorage.getItem(`so_cham_diem_last_homeroom_${activeAccount.uid}`) || '';
+      }
+    } catch {
+      // ignore
+    }
+    const target =
+      (lastHomeroomId ? homerooms.find((c) => c.id === lastHomeroomId) : undefined) ||
+      homerooms.find((c) => c.scopeVersion !== 2) ||
+      homerooms[0];
+    if (target && target.id !== classConfig.id) {
+      selectWorkspaceClass(target.id);
+    }
+  };
+
   const setActiveTab = (tab: TabType) => {
-    if (['gradebook', 'teaching-classes', 'subject-statistics', 'subject-attendance', 'teaching-schedule', 'random-picker'].includes(tab)) setAcademicMode(true);
-    else if (!['students', 'settings', 'admin'].includes(tab)) setAcademicMode(false);
+    const isAcademicTab = ['gradebook', 'teaching-classes', 'subject-statistics', 'subject-attendance', 'teaching-schedule', 'random-picker'].includes(tab);
+    const isSharedTab = ['students', 'settings', 'admin', 'seating-chart'].includes(tab);
+    if (isAcademicTab) {
+      setAcademicMode(true);
+    } else if (!isSharedTab) {
+      setAcademicMode(false);
+      // Khi chuyển sang phân hệ GVCN (điểm rèn luyện, tổng kết, trợ lý GVCN...), tự động quay về Lớp Chủ Nhiệm
+      switchToHomeroomClassIfNeeded();
+    } else if (tab === 'seating-chart' && academicMode) {
+      setAcademicMode(false);
+    }
     setActiveTabState(tab);
   };
 

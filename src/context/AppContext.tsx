@@ -543,6 +543,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const selectWorkspaceClass = (id: string) => {
     const target = workspaceClasses.find(config => config.id === id);
     if (!target) throw new Error('Lớp không thuộc tài khoản đang sử dụng.');
+    if (target.classType !== 'subject' && activeAccount?.uid) {
+      try {
+        localStorage.setItem(`so_cham_diem_last_homeroom_${activeAccount.uid}`, id);
+      } catch {
+        // ignore
+      }
+    }
     loadVersion.current++;
     setStudents([]); setDisciplineLogs([]); setBehaviorCategories([]);
     setClassConfig(target); setSelectedConfigId(id);
@@ -672,7 +679,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setWorkspaceClasses(remainingClasses);
 
     if (classConfig.id === configId || selectedConfigId === configId) {
-      const nextConfig = remainingClasses[0];
+      const nextConfig = remainingClasses.find((c) => c.classType !== 'subject') || remainingClasses[0];
       setClassConfig(nextConfig);
       setSelectedConfigId(nextConfig.id);
       setStudents([]);
@@ -707,9 +714,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         ? rows.filter(config => config.id === activeAccount.classConfigId || (!activeAccount.classConfigId && config.scopeVersion !== 2))
         : rows;
       setWorkspaceClasses(visible);
+      let lastHomeroomId = '';
+      try {
+        lastHomeroomId = localStorage.getItem(`so_cham_diem_last_homeroom_${activeAccount.uid}`) || '';
+      } catch {
+        // ignore
+      }
+      const homerooms = visible.filter(config => config.classType !== 'subject');
       const selected = visible.find(config => config.id === scopeId)
         || visible.find(config => config.classDirectoryId === inspectorModeClass?.id)
-        || visible.find(config => config.scopeVersion !== 2) || visible[0];
+        || (lastHomeroomId ? homerooms.find(config => config.id === lastHomeroomId) : undefined)
+        || homerooms.find(config => config.scopeVersion !== 2)
+        || homerooms[0]
+        || visible.find(config => config.scopeVersion !== 2)
+        || visible[0];
       if (selected) { setClassConfig(selected); if (selected.id !== selectedConfigId) setSelectedConfigId(selected.id); }
     });
     subscribe('students', rows => { if (classConfig.id === scopeId) setStudents(rowsForClass(rows, classConfig)); });
