@@ -84,6 +84,24 @@ export function SeatingChartView() {
   const [groupMap, setGroupMap] = useState<Record<string, StudentGroupInfo>>(() =>
     loadGroupAssignments(students, records)
   );
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  const updateConfig = (next: SeatingChartConfig) => {
+    isDirtyRef.current = true;
+    setHasUnsavedChanges(true);
+    setConfig(next);
+    saveSeatingLocally(classConfig.teacherId, classConfig.id, next);
+  };
+
+  const updateGroupMap = (
+    updater:
+      | Record<string, StudentGroupInfo>
+      | ((prev: Record<string, StudentGroupInfo>) => Record<string, StudentGroupInfo>)
+  ) => {
+    isDirtyRef.current = true;
+    setHasUnsavedChanges(true);
+    setGroupMap(updater);
+  };
 
   const [selectedSeat, setSelectedSeat] = useState<{ col: number; row: number; seatIndex: number } | null>(
     null
@@ -103,6 +121,7 @@ export function SeatingChartView() {
     if (loadedClassIdRef.current !== classConfig.id) {
       loadedClassIdRef.current = classConfig.id;
       isDirtyRef.current = false;
+      setHasUnsavedChanges(false);
       setConfig(loadSeatingConfig(classConfig.teacherId, classConfig.id, records));
       setGroupMap(loadGroupAssignments(students, records));
       return;
@@ -120,16 +139,21 @@ export function SeatingChartView() {
   const activeStudents = useMemo(() => students.filter((s) => s.status === 'active'), [students]);
   const studentMap = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
 
-  // Set of studentIds that are seated in the room
+  // Set of studentIds that are seated within the visible classroom grid
   const seatedStudentIds = useMemo(() => {
     const set = new Set<string>();
-    Object.values(config.desks || {}).forEach((seats) => {
-      seats.forEach((id) => {
-        if (id) set.add(id);
-      });
-    });
+    for (let col = 1; col <= config.columns; col++) {
+      for (let row = 1; row <= config.rows; row++) {
+        const seats = config.desks?.[`${col}_${row}`];
+        if (!Array.isArray(seats)) continue;
+        for (let idx = 0; idx < config.seatsPerDesk; idx++) {
+          const id = seats[idx];
+          if (id) set.add(id);
+        }
+      }
+    }
     return set;
-  }, [config.desks]);
+  }, [config.desks, config.columns, config.rows, config.seatsPerDesk]);
 
   const unseatedStudents = useMemo(
     () => activeStudents.filter((s) => !seatedStudentIds.has(s.id)),
@@ -185,23 +209,33 @@ export function SeatingChartView() {
         },
       });
 
-      // 3. Lưu Tổ và Chức vụ của từng học sinh vào profile record bằng batch
-      const batchInputs = Object.values(groupMap).map((info) => {
-        const existingProfile = records.find(
-          (r) => r.kind === 'profile' && r.studentId === info.studentId
-        );
-        return {
-          id: existingProfile?.id,
-          kind: 'profile' as const,
-          studentId: info.studentId,
-          date: existingProfile?.date || new Date().toISOString().slice(0, 10),
-          data: {
-            ...(existingProfile?.data || {}),
-            group: info.group,
-            duty: info.duty,
-          },
-        };
-      });
+      // 3. Lưu Tổ và Chức vụ của từng học sinh thuộc lớp hiện tại vào profile record bằng batch
+      const batchInputs = Object.values(groupMap)
+        .filter((info) => studentMap.has(info.studentId))
+        .map((info) => {
+          const existingProfile = records.find(
+            (r) => r.kind === 'profile' && r.studentId === info.studentId
+          );
+          const cleanExistingData: Record<string, string> = {};
+          if (existingProfile?.data) {
+            Object.entries(existingProfile.data).forEach(([k, v]) => {
+              if (v !== undefined && v !== null) {
+                cleanExistingData[k] = String(v);
+              }
+            });
+          }
+          return {
+            id: existingProfile?.id,
+            kind: 'profile' as const,
+            studentId: info.studentId,
+            date: existingProfile?.date || new Date().toISOString().slice(0, 10),
+            data: {
+              ...cleanExistingData,
+              group: String(info.group || ''),
+              duty: String(info.duty || ''),
+            },
+          };
+        });
 
       if (batchInputs.length > 0) {
         if (typeof saveHomeroomRecordsBatch === 'function') {
@@ -214,6 +248,7 @@ export function SeatingChartView() {
       }
 
       isDirtyRef.current = false;
+      setHasUnsavedChanges(false);
       showToast(
         isLocalMode
           ? 'Đã lưu Sơ đồ lớp & Phân tổ trên thiết bị!'
@@ -262,17 +297,31 @@ export function SeatingChartView() {
     }
   };
 
+  // Dọn các ghế vượt ra ngoài phạm vi lưới (col/row/seatsPerDesk)
+  const pruneDesksToGrid = (
+    desks: Record<string, (string | null)[]>,
+    columns: number,
+    rows: number,
+    seatsPerDesk: number
+  ): Record<string, (string | null)[]> => {
+    const nextDesks: Record<string, (string | null)[]> = {};
+    for (let col = 1; col <= columns; col++) {
+      for (let row = 1; row <= rows; row++) {
+        const key = `${col}_${row}`;
+        const existing = desks[key];
+        if (!existing) continue;
+        const adjusted = [...existing];
+        while (adjusted.length < seatsPerDesk) adjusted.push(null);
+        nextDesks[key] = adjusted.slice(0, seatsPerDesk);
+      }
+    }
+    return nextDesks;
+  };
+
   // Thay đổi số lượng học sinh mỗi bàn (2 - 4 HS/bàn)
   const handleSeatsPerDeskChange = (newSeatsPerDesk: number) => {
-    const nextDesks: Record<string, (string | null)[]> = {};
-    Object.entries(config.desks || {}).forEach(([deskKey, seats]) => {
-      const adjusted = [...seats];
-      while (adjusted.length < newSeatsPerDesk) {
-        adjusted.push(null);
-      }
-      nextDesks[deskKey] = adjusted.slice(0, newSeatsPerDesk);
-    });
-    setConfig({
+    const nextDesks = pruneDesksToGrid(config.desks || {}, config.columns, config.rows, newSeatsPerDesk);
+    updateConfig({
       ...config,
       seatsPerDesk: newSeatsPerDesk,
       desks: nextDesks,
@@ -285,22 +334,20 @@ export function SeatingChartView() {
 
   // Gán 1 học sinh trực tiếp vào ghế
   const handleAssignStudentToSeat = (studentId: string, col: number, row: number, seatIndex: number) => {
-    isDirtyRef.current = true;
     const deskKey = `${col}_${row}`;
-    const currentSeats = [...(config.desks[deskKey] || Array(config.seatsPerDesk).fill(null))];
+    const updatedDesks: Record<string, (string | null)[]> = {};
+    // Xóa khỏi vị trí cũ nếu đã ngồi đâu đó
+    Object.entries(config.desks || {}).forEach(([k, seats]) => {
+      updatedDesks[k] = seats.map((id) => (id === studentId ? null : id));
+    });
+    const currentSeats = [...(updatedDesks[deskKey] || Array(config.seatsPerDesk).fill(null))];
     while (currentSeats.length < config.seatsPerDesk) {
       currentSeats.push(null);
     }
-    const updatedDesks = { ...config.desks };
-    // Xóa khỏi vị trí cũ nếu đã ngồi đâu đó
-    Object.keys(updatedDesks).forEach((k) => {
-      updatedDesks[k] = updatedDesks[k].map((id) => (id === studentId ? null : id));
-    });
-
     currentSeats[seatIndex] = studentId;
     updatedDesks[deskKey] = currentSeats;
 
-    setConfig({ ...config, desks: updatedDesks });
+    updateConfig({ ...config, desks: updatedDesks });
     setQuickAssignSeat(null);
     setSearchQuery('');
     const targetStudent = studentMap.get(studentId);
@@ -313,7 +360,6 @@ export function SeatingChartView() {
       showToast('Tất cả học sinh đã có chỗ ngồi!', 'info');
       return;
     }
-    isDirtyRef.current = true;
     const updatedDesks = { ...config.desks };
     const queue = [...unseatedStudents];
 
@@ -334,7 +380,7 @@ export function SeatingChartView() {
       }
     }
 
-    setConfig({ ...config, desks: updatedDesks });
+    updateConfig({ ...config, desks: updatedDesks });
     showToast(`Đã xếp ${unseatedStudents.length - queue.length} học sinh vào các ghế trống còn lại!`);
   };
 
@@ -351,16 +397,19 @@ export function SeatingChartView() {
     if (selectedStudentForPlacement) {
       const targetStudent = studentMap.get(selectedStudentForPlacement);
       // Xóa học sinh này khỏi ghế cũ nếu đã ngồi đâu đó
-      const updatedDesks = { ...config.desks };
-      Object.keys(updatedDesks).forEach((k) => {
-        updatedDesks[k] = updatedDesks[k].map((id) => (id === selectedStudentForPlacement ? null : id));
+      const updatedDesks: Record<string, (string | null)[]> = {};
+      Object.entries(config.desks || {}).forEach(([k, seats]) => {
+        updatedDesks[k] = seats.map((id) => (id === selectedStudentForPlacement ? null : id));
       });
 
-      // Gán vào ghế mới
-      currentSeats[seatIndex] = selectedStudentForPlacement;
-      updatedDesks[deskKey] = currentSeats;
+      const targetSeats = [...(updatedDesks[deskKey] || Array(config.seatsPerDesk).fill(null))];
+      while (targetSeats.length < config.seatsPerDesk) {
+        targetSeats.push(null);
+      }
+      targetSeats[seatIndex] = selectedStudentForPlacement;
+      updatedDesks[deskKey] = targetSeats;
 
-      setConfig({ ...config, desks: updatedDesks });
+      updateConfig({ ...config, desks: updatedDesks });
       setSelectedStudentForPlacement(null);
       setSelectedSeat(null);
       showToast(`Đã xếp ${targetStudent?.fullName || 'học sinh'} vào Dãy ${col} - Bàn ${row}`);
@@ -395,25 +444,38 @@ export function SeatingChartView() {
 
     // Trường hợp 4: Đã chọn ghế A, bấm vào ghế B -> Hoán đổi hoặc Chuyển chỗ!
     const sourceDeskKey = `${selectedSeat.col}_${selectedSeat.row}`;
-    const sourceSeats = [
-      ...(config.desks[sourceDeskKey] || Array(config.seatsPerDesk).fill(null)),
-    ];
-    while (sourceSeats.length < config.seatsPerDesk) {
-      sourceSeats.push(null);
+    let sourceStudentId: string | null = null;
+    let nextDesks: Record<string, (string | null)[]>;
+
+    if (sourceDeskKey === deskKey) {
+      // Đổi chỗ 2 ghế trên CÙNG MỘT BÀN
+      const sameDeskSeats = [...currentSeats];
+      sourceStudentId = sameDeskSeats[selectedSeat.seatIndex];
+      sameDeskSeats[selectedSeat.seatIndex] = currentStudentId;
+      sameDeskSeats[seatIndex] = sourceStudentId;
+      nextDesks = {
+        ...config.desks,
+        [deskKey]: sameDeskSeats,
+      };
+    } else {
+      // Đổi chỗ 2 ghế ở 2 BÀN KHÁC NHAU
+      const sourceSeats = [
+        ...(config.desks[sourceDeskKey] || Array(config.seatsPerDesk).fill(null)),
+      ];
+      while (sourceSeats.length < config.seatsPerDesk) {
+        sourceSeats.push(null);
+      }
+      sourceStudentId = sourceSeats[selectedSeat.seatIndex];
+      sourceSeats[selectedSeat.seatIndex] = currentStudentId;
+      currentSeats[seatIndex] = sourceStudentId;
+      nextDesks = {
+        ...config.desks,
+        [sourceDeskKey]: sourceSeats,
+        [deskKey]: currentSeats,
+      };
     }
-    const sourceStudentId = sourceSeats[selectedSeat.seatIndex];
 
-    // Swap
-    sourceSeats[selectedSeat.seatIndex] = currentStudentId;
-    currentSeats[seatIndex] = sourceStudentId;
-
-    const nextDesks = {
-      ...config.desks,
-      [sourceDeskKey]: sourceSeats,
-      [deskKey]: currentSeats,
-    };
-
-    setConfig({ ...config, desks: nextDesks });
+    updateConfig({ ...config, desks: nextDesks });
     setSelectedSeat(null);
 
     const sName = studentMap.get(sourceStudentId || '')?.fullName || '';
@@ -431,7 +493,7 @@ export function SeatingChartView() {
     }
     const removedId = seats[seatIndex];
     seats[seatIndex] = null;
-    setConfig({
+    updateConfig({
       ...config,
       desks: {
         ...config.desks,
@@ -456,7 +518,7 @@ export function SeatingChartView() {
       )
     ) {
       const newGroups = autoAssignGroups(activeStudents, 4);
-      setGroupMap(newGroups);
+      updateGroupMap(newGroups);
       showToast('Đã phân đều học sinh vào 4 tổ thành công!');
     }
   };
@@ -469,7 +531,7 @@ export function SeatingChartView() {
       )
     ) {
       const next = autoAssignSeatsByGroup(config, activeStudents, groupMap);
-      setConfig(next);
+      updateConfig(next);
       showToast('Đã tự động xếp chỗ ngồi theo Tổ!');
     }
   };
@@ -478,7 +540,7 @@ export function SeatingChartView() {
   const handleAutoAssignSeatsBalanced = () => {
     if (window.confirm('Tự động xếp chỗ ngồi nam - nữ xen kẽ ở từng bàn?')) {
       const next = autoAssignSeatsBalanced(config, activeStudents);
-      setConfig(next);
+      updateConfig(next);
       showToast('Đã xếp chỗ nam - nữ xen kẽ thành công!');
     }
   };
@@ -486,7 +548,7 @@ export function SeatingChartView() {
   // Xóa trắng sơ đồ chỗ ngồi
   const handleClearSeating = () => {
     if (window.confirm('Bạn có chắc chắn muốn xóa toàn bộ chỗ ngồi đã xếp trên sơ đồ?')) {
-      setConfig({ ...config, desks: {} });
+      updateConfig({ ...config, desks: {} });
       setSelectedSeat(null);
       setSelectedStudentForPlacement(null);
       showToast('Đã xóa sơ đồ chỗ ngồi.');
@@ -495,7 +557,7 @@ export function SeatingChartView() {
 
   // Cập nhật tổ của 1 học sinh
   const handleUpdateStudentGroup = (studentId: string, group: string) => {
-    setGroupMap((prev) => ({
+    updateGroupMap((prev) => ({
       ...prev,
       [studentId]: {
         ...(prev[studentId] || { studentId, duty: 'Thành viên' }),
@@ -506,7 +568,7 @@ export function SeatingChartView() {
 
   // Cập nhật chức vụ của 1 học sinh
   const handleUpdateStudentDuty = (studentId: string, duty: string) => {
-    setGroupMap((prev) => ({
+    updateGroupMap((prev) => ({
       ...prev,
       [studentId]: {
         ...(prev[studentId] || { studentId, group: '' }),
@@ -547,10 +609,16 @@ export function SeatingChartView() {
           <button
             onClick={handleSave}
             disabled={isSaving}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-600/25 active:scale-95 transition cursor-pointer disabled:opacity-50"
+            className={`relative inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white shadow-md active:scale-95 transition cursor-pointer disabled:opacity-50 ${
+              hasUnsavedChanges
+                ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/30 ring-2 ring-amber-400/60'
+                : 'bg-blue-600 hover:bg-blue-700 shadow-blue-600/25'
+            }`}
           >
             <Save className="h-4 w-4" />
-            <span>{isSaving ? 'Đang lưu…' : 'Lưu thay đổi'}</span>
+            <span>
+              {isSaving ? 'Đang lưu…' : hasUnsavedChanges ? 'Lưu thay đổi *' : 'Lưu thay đổi'}
+            </span>
           </button>
         </div>
       </div>
@@ -619,7 +687,12 @@ export function SeatingChartView() {
                 <span>Số dãy bàn:</span>
                 <select
                   value={config.columns}
-                  onChange={(e) => setConfig({ ...config, columns: Number(e.target.value) })}
+                  onChange={(e) => {
+                    const nextCols = Number(e.target.value);
+                    const nextDesks = pruneDesksToGrid(config.desks || {}, nextCols, config.rows, config.seatsPerDesk);
+                    updateConfig({ ...config, columns: nextCols, desks: nextDesks });
+                    if (selectedSeat && selectedSeat.col > nextCols) setSelectedSeat(null);
+                  }}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-900 font-bold focus:ring-2 focus:ring-indigo-500"
                 >
                   {[2, 3, 4, 5].map((n) => (
@@ -634,7 +707,12 @@ export function SeatingChartView() {
                 <span>Số bàn/dãy:</span>
                 <select
                   value={config.rows}
-                  onChange={(e) => setConfig({ ...config, rows: Number(e.target.value) })}
+                  onChange={(e) => {
+                    const nextRows = Number(e.target.value);
+                    const nextDesks = pruneDesksToGrid(config.desks || {}, config.columns, nextRows, config.seatsPerDesk);
+                    updateConfig({ ...config, rows: nextRows, desks: nextDesks });
+                    if (selectedSeat && selectedSeat.row > nextRows) setSelectedSeat(null);
+                  }}
                   className="rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-900 font-bold focus:ring-2 focus:ring-indigo-500"
                 >
                   {[4, 5, 6, 7, 8].map((n) => (
@@ -663,7 +741,7 @@ export function SeatingChartView() {
                 <select
                   value={config.teacherDesk}
                   onChange={(e) =>
-                    setConfig({ ...config, teacherDesk: e.target.value as 'left' | 'right' })
+                    updateConfig({ ...config, teacherDesk: e.target.value as 'left' | 'right' })
                   }
                   className="rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-900 font-bold focus:ring-2 focus:ring-indigo-500"
                 >

@@ -134,8 +134,9 @@ service cloud.firestore {
           && r.data is map && r.data.size() <= 30 && r.createdAt is string && r.updatedAt is string
           && get(/databases/$(database)/documents/classConfigs/$(r.classId)).data.teacherId == r.teacherId
           && (r.studentId == '' ? r.kind in ['meeting', 'task', 'collection']
-            : (get(/databases/$(database)/documents/students/$(r.studentId)).data.classId == r.classId
-              && get(/databases/$(database)/documents/students/$(r.studentId)).data.teacherId == r.teacherId));
+            : (r.studentId == '__seating_chart__' && r.kind == 'profile')
+              || (get(/databases/$(database)/documents/students/$(r.studentId)).data.classId == r.classId
+                && get(/databases/$(database)/documents/students/$(r.studentId)).data.teacherId == r.teacherId));
       }
       function validFinancial() {
         let r = request.resource.data;
