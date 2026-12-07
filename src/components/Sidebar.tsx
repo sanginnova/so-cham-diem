@@ -258,7 +258,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               shortLabel: 'Biểu điểm',
               icon: Tag,
             },
-            ...(classConfig.classType !== 'subject' && ['teacher', 'admin', 'owner'].includes(userRole)
+            ...(['teacher', 'admin', 'owner'].includes(userRole)
               ? [
                   {
                     id: 'seating-chart' as TabType,
@@ -266,6 +266,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     shortLabel: 'Sơ đồ lớp',
                     icon: LayoutGrid,
                   },
+                ]
+              : []),
+            ...(classConfig.classType !== 'subject' && ['teacher', 'admin', 'owner'].includes(userRole)
+              ? [
                   {
                     id: 'collections' as TabType,
                     label: 'Quỹ & Thu chi của lớp',

@@ -209,9 +209,13 @@ export function SeatingChartView() {
         },
       });
 
-      // 3. Lưu Tổ và Chức vụ của từng học sinh thuộc lớp hiện tại vào profile record bằng batch
+      // 3. Lưu Tổ và Chức vụ của từng học sinh thuộc trực tiếp lớp hiện tại vào profile record bằng batch
       const batchInputs = Object.values(groupMap)
-        .filter((info) => studentMap.has(info.studentId))
+        .filter((info) => {
+          const st = studentMap.get(info.studentId);
+          if (!st) return false;
+          return st.classId === classConfig.id || (!st.classId && classConfig.scopeVersion !== 2);
+        })
         .map((info) => {
           const existingProfile = records.find(
             (r) => r.kind === 'profile' && r.studentId === info.studentId

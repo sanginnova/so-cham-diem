@@ -117,7 +117,7 @@ function MainApp() {
   // Tự động chuyển tab phù hợp khi đang chọn lớp bộ môn
   useEffect(() => {
     if (classConfig.classType === 'subject') {
-      if (['homeroom', 'collections', 'seating-chart'].includes(activeTab)) {
+      if (['homeroom', 'collections'].includes(activeTab)) {
         setActiveTab('gradebook');
       }
     }
