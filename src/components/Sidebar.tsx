@@ -185,21 +185,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             },
             {
               id: 'weekly' as TabType,
-              label: 'Tổng kết tuần',
-              shortLabel: 'Tuần',
+              label: 'Tổng kết thi đua',
+              shortLabel: 'Tổng kết',
               icon: CalendarCheck,
-            },
-            {
-              id: 'monthly' as TabType,
-              label: 'Tổng kết tháng',
-              shortLabel: 'Tháng',
-              icon: CalendarRange,
-            },
-            {
-              id: 'semester' as TabType,
-              label: 'Đánh giá rèn luyện học kỳ',
-              shortLabel: 'Học kỳ',
-              icon: Award,
+              matchTabs: ['weekly', 'monthly', 'semester'],
             },
           ],
         },
@@ -735,16 +724,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span>Phiên bản v{APP_VERSION}</span>
             <button
               type="button"
-              onClick={() => {
-                if ('serviceWorker' in navigator) {
-                  navigator.serviceWorker.getRegistrations().then((registrations) => {
-                    registrations.forEach((r) => void r.unregister());
-                  });
+              onClick={async () => {
+                try {
+                  if ('serviceWorker' in navigator) {
+                    const regs = await navigator.serviceWorker.getRegistrations();
+                    await Promise.all(regs.map((r) => r.unregister()));
+                  }
+                  if ('caches' in window) {
+                    const keys = await caches.keys();
+                    await Promise.all(keys.map((k) => caches.delete(k)));
+                  }
+                } catch {
+                  // ignore
                 }
                 window.location.reload();
               }}
               className="text-blue-400 hover:text-blue-300 underline cursor-pointer"
-              title="Bấm để xóa cache và cập nhật ngay bản mới nhất"
+              title="Bấm 1 lần để xóa sạch cache và cập nhật ngay bản mới nhất"
             >
               (Tải lại)
             </button>

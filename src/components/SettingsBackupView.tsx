@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { SettingsCloudTab } from './settings/SettingsCloudTab';
+import { SettingsBackupTab } from './settings/SettingsBackupTab';
 import {
   Settings,
   HardDrive,
@@ -1341,176 +1343,27 @@ export const SettingsBackupView: React.FC = () => {
 
       {/* TAB 4: ĐỒNG BỘ CLOUD FIRESTORE */}
       {activeTab === 'cloud' && (
-        <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-4 max-w-3xl">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <Cloud className="h-4 w-4 text-blue-600" />
-              <span>Đồng Bộ Dữ Liệu & Tài Khoản Google</span>
-            </h3>
-          </div>
-
-          <div className="p-4 bg-slate-50 dark:bg-slate-750 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3 text-xs">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="font-semibold text-slate-700 dark:text-slate-300 block">
-                  Trạng thái cơ sở dữ liệu:
-                </span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1.5 mt-0.5">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                  Đã kết nối trực tuyến với CSDL Cloud Firestore (ai-studio-0e7af025-7ec9-4c49-b559-221e9a34f8ff)
-                </span>
-              </div>
-              <span className="px-2.5 py-1 rounded-full font-bold text-[11px] bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 flex items-center gap-1">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>CSDL Cloud Trực Tuyến</span>
-              </span>
-            </div>
-
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-xs shadow-xs">
-                  <Cloud className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="font-bold text-slate-900 dark:text-white">
-                    {currentUser?.displayName || 'Cơ sở dữ liệu trường học trực tuyến'}
-                  </p>
-                  <p className="text-slate-400 text-[10px]">
-                    {currentUser?.email || 'Mọi thao tác chấm điểm & quản lý học sinh đều lưu trực tiếp lên Cloud'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={syncLocalToCloud}
-                  disabled={isCloudSyncing}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl shadow-xs transition cursor-pointer"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${isCloudSyncing ? 'animate-spin' : ''}`} />
-                  <span>{isCloudSyncing ? 'Đang đồng bộ...' : 'Đồng bộ CSDL ngay'}</span>
-                </button>
-                {currentUser ? (
-                  <button
-                    onClick={logout}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-semibold rounded-xl transition cursor-pointer"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    <span>Đăng xuất</span>
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => login()}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-semibold rounded-xl transition cursor-pointer"
-                  >
-                    <LogIn className="h-3.5 w-3.5" />
-                    <span>Đăng nhập Google</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        <SettingsCloudTab
+          currentUser={currentUser}
+          isCloudSyncing={isCloudSyncing}
+          syncLocalToCloud={syncLocalToCloud}
+          login={login}
+          logout={logout}
+        />
       )}
 
       {/* TAB 5: SAO LƯU & KHÔI PHỤC */}
       {activeTab === 'backup' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
-          {/* Lớp đang thao tác & chuyển lớp nhanh */}
-          <div className="md:col-span-2 p-4 bg-blue-50 dark:bg-blue-950/40 rounded-2xl border border-blue-200 dark:border-blue-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2.5">
-              <span className="p-2 bg-blue-600 text-white rounded-xl font-bold">🏫</span>
-              <div>
-                <span className="text-slate-500 block">Lớp đang chọn để Sao lưu & Khôi phục:</span>
-                <span className="font-bold text-sm text-blue-900 dark:text-blue-100">
-                  Lớp {classConfig.className} • Năm học {classConfig.schoolYear} ({students.length} học sinh, {disciplineLogs.length} bản ghi nhật ký)
-                </span>
-              </div>
-            </div>
-            {workspaceClasses && workspaceClasses.length > 1 && (
-              <div className="flex items-center gap-2">
-                <span className="text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap">Đổi lớp:</span>
-                <select
-                  value={classConfig.id}
-                  onChange={(e) => selectWorkspaceClass(e.target.value)}
-                  className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer shadow-xs"
-                >
-                  {workspaceClasses.map((cls) => (
-                    <option key={cls.id} value={cls.id}>
-                      Lớp {cls.className} ({cls.schoolYear})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-4">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <Download className="h-4 w-4 text-emerald-600" />
-              <span>Xuất Tệp Sao Lưu (.JSON)</span>
-            </h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Tải toàn bộ danh sách {students.length} học sinh, {disciplineLogs.length} bản ghi nhật ký, danh mục lỗi và quy chế điểm thưởng thành tích của <strong>Lớp {classConfig.className}</strong> về máy tính an toàn.
-            </p>
-            <button
-              onClick={handleExportJson}
-              className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-sm transition active:scale-95 cursor-pointer"
-            >
-              <Download className="h-4 w-4" />
-              <span>Tải tệp sao lưu toàn bộ dữ liệu</span>
-            </button>
-          </div>
-
-          <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-4">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <Upload className="h-4 w-4 text-blue-600" />
-              <span>Khôi Phục Từ Tệp Sao Lưu (.JSON)</span>
-            </h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Phục hồi dữ liệu từ bản sao lưu trước đó. Hệ thống sẽ hiển thị bảng đối chiếu thông tin để bạn kiểm tra trước khi nạp vào lớp.
-            </p>
-            <input
-              type="file"
-              accept=".json"
-              ref={jsonFileInputRef}
-              onChange={handleJsonFileSelected}
-              className="hidden"
-            />
-            <button
-              onClick={() => jsonFileInputRef.current?.click()}
-              className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-sm transition active:scale-95 cursor-pointer"
-            >
-              <Upload className="h-4 w-4" />
-              <span>Chọn tệp sao lưu JSON để nạp</span>
-            </button>
-          </div>
-
-          {/* Mobile App Installation Card */}
-          <div className="md:col-span-2 bg-gradient-to-r from-purple-50 via-indigo-50 to-blue-50 dark:from-slate-800 dark:via-purple-950/30 dark:to-slate-800 p-5 rounded-2xl border border-purple-200 dark:border-purple-800/50 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-purple-600/30">
-                <Smartphone className="h-6 w-6" />
-              </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Cài Đặt Sổ Nề Nếp Thành Mobile App (iOS / Android)
-                  </h3>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-200 text-purple-800 dark:bg-purple-900/60 dark:text-purple-300">
-                    PWA Chuẩn
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300 max-w-xl leading-relaxed">
-                  Ứng dụng đã hỗ trợ công nghệ Progressive Web App (PWA). Giáo viên có thể cài trực tiếp lên màn hình điện thoại iPhone (Safari) hoặc Android (Chrome/Cốc Cốc) để mở nhanh như ứng dụng gốc, lưu ngoại tuyến và đồng bộ tự động với CSDL Cloud.
-                </p>
-              </div>
-            </div>
-            <div className="shrink-0">
-              <PWAInstallButton />
-            </div>
-          </div>
-        </div>
+        <SettingsBackupTab
+          classConfig={classConfig}
+          workspaceClasses={workspaceClasses}
+          selectWorkspaceClass={selectWorkspaceClass}
+          students={students}
+          disciplineLogs={disciplineLogs}
+          jsonFileInputRef={jsonFileInputRef}
+          handleExportJson={handleExportJson}
+          handleJsonFileSelected={handleJsonFileSelected}
+        />
       )}
 
       {/* MODAL: SỬA MỨC ĐIỂM LỖI HOẶC THƯỞNG */}

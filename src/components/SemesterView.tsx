@@ -20,6 +20,7 @@ import {
   getRankRangeDescription,
 } from '../lib/utils';
 import { TabType } from '../types/navigation';
+import { SummaryPeriodTabs } from './SummaryPeriodTabs';
 import { SummaryZaloExportModal } from './SummaryZaloExportModal';
 import { PeriodLockBannerV2 } from './v2/PeriodLockBannerV2';
 
@@ -166,6 +167,7 @@ export const SemesterView: React.FC<SemesterViewProps> = ({
 
   return (
     <div className="space-y-5">
+      <SummaryPeriodTabs active="semester" onNavigateTab={onNavigateTab} />
       {/* Top Header */}
       <div className="bg-white dark:bg-slate-800 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
         <div>

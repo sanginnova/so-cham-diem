@@ -53,6 +53,7 @@ import { SummaryZaloExportModal } from './SummaryZaloExportModal';
 import { PeriodLockBannerV2 } from './v2/PeriodLockBannerV2';
 import { ScoreExplanation } from './ScoreExplanation';
 import { PeriodReview } from './PeriodReview';
+import { SummaryPeriodTabs } from './SummaryPeriodTabs';
 import { StudentPointEditor } from './StudentPointEditor';
 import { StudentQuickSearchBox } from './StudentQuickSearchBox';
 import { isMonthlyBonus } from '../lib/scoreBreakdown';
@@ -571,6 +572,7 @@ export const MonthlySummaryView: React.FC<MonthlySummaryViewProps> = ({
 
   return (
     <div className="space-y-5">
+      <SummaryPeriodTabs active="monthly" onNavigateTab={onNavigateTab} />
       <PeriodReview month={selectedMonth} />
       {explainStudentId && <ScoreExplanation studentId={explainStudentId} month={selectedMonth} onClose={() => setExplainStudentId(null)} />}
       {editPointsStudentId && <StudentPointEditor studentId={editPointsStudentId} month={selectedMonth} onClose={() => setEditPointsStudentId(null)} />}

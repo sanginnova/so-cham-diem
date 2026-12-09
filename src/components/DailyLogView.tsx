@@ -176,62 +176,52 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      <FamilyManagement />
-      {/* Header Bar */}
-      <div className="bg-white dark:bg-slate-800 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <FileSpreadsheet className="h-5 w-5 text-blue-600" />
-            <span>Nhật Ký Chấm Điểm Hằng Ngày</span>
-          </h2>
-          <p className="text-xs text-slate-500">
-            Nguồn dữ liệu gốc duy nhất • Hiển thị {filteredLogs.length}/{disciplineLogs.length} bản ghi
-          </p>
-        </div>
+    <div className="space-y-3">
+      {/* Header Bar + Filter Bar gộp gọn để tăng diện tích bảng dữ liệu */}
+      <div className="bg-white dark:bg-slate-800 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <FileSpreadsheet className="h-5 w-5 text-blue-600" />
+              <span>Nhật Ký Chấm Điểm Hằng Ngày</span>
+            </h2>
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+              {filteredLogs.length}/{disciplineLogs.length} bản ghi
+            </span>
+          </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={onOpenModal}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition active:scale-95 cursor-pointer"
-          >
-            <PlusCircle className="h-4 w-4" />
-            <span>Thêm ghi nhận mới</span>
-          </button>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {userRole !== 'monitor' && (
+              <button
+                onClick={() => setIsImportModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl shadow-xs transition active:scale-95 cursor-pointer"
+                title="Tải lên nhật ký vi phạm/lỗi nề nếp từ file Excel hoặc CSV"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>Tải lên Excel</span>
+              </button>
+            )}
 
-          {userRole !== 'monitor' && (
             <button
-              onClick={() => setIsImportModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition active:scale-95 cursor-pointer"
-              title="Tải lên nhật ký vi phạm/lỗi nề nếp từ file Excel hoặc CSV"
+              onClick={handleExportExcel}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
+              title="Xuất bảng hiện tại sang Microsoft Excel"
             >
-              <Upload className="h-4 w-4" />
-              <span>Tải lên nhật ký lỗi</span>
+              <Download className="h-3.5 w-3.5" />
+              <span>Xuất Excel</span>
             </button>
-          )}
 
-          <button
-            onClick={handleExportExcel}
-            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium rounded-xl shadow-sm transition"
-            title="Xuất bảng hiện tại sang Microsoft Excel"
-          >
-            <Download className="h-4 w-4" />
-            <span>Xuất Excel</span>
-          </button>
-
-          <button
-            onClick={handleExportCsv}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium rounded-xl transition"
-            title="Xuất CSV"
-          >
-            <span>CSV</span>
-          </button>
+            <button
+              onClick={handleExportCsv}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium rounded-xl transition cursor-pointer"
+              title="Xuất CSV"
+            >
+              <span>CSV</span>
+            </button>
+          </div>
         </div>
-      </div>
 
-      {/* Filter & Search Bar */}
-      <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-700/70">
           {/* Search Input */}
           <div className="relative lg:col-span-2">
             <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
@@ -306,7 +296,7 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
 
       {/* Main Logs Table */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
-        <div className="mobile-table-scroll overflow-x-auto max-h-[620px] scrollbar-thin">
+        <div className="mobile-table-scroll overflow-x-auto max-h-[68vh] scrollbar-thin">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-100 dark:bg-slate-750 text-slate-700 dark:text-slate-300 uppercase tracking-wider font-semibold sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
               <tr>
@@ -905,6 +895,9 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
           </div>
         );
       })()}
+
+      {/* Công cụ phụ: Tra cứu phụ huynh, Đề nghị điều chỉnh, Thùng rác */}
+      <FamilyManagement />
 
       {/* MODAL: Tải lên nhật ký lỗi từ Excel/CSV */}
       <ImportDisciplineLogsModal

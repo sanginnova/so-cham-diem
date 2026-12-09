@@ -69,6 +69,7 @@ import { currentSchoolYear } from '../lib/classScope';
 import { isMonthlyBonus } from '../lib/scoreBreakdown';
 import { WeeklyAutoAwardModal } from './weekly/WeeklyAutoAwardModal';
 import { WeeklyManageBonusesModal } from './weekly/WeeklyManageBonusesModal';
+import { SummaryPeriodTabs } from './SummaryPeriodTabs';
 
 interface WeeklySummaryViewProps {
   onNavigateTab: (tab: TabType) => void;
@@ -495,6 +496,7 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
 
   return (
     <div className="space-y-5">
+      <SummaryPeriodTabs active="weekly" onNavigateTab={onNavigateTab} />
       <PeriodReview weekNumber={selectedWeek} />
       {explainStudentId && <ScoreExplanation studentId={explainStudentId} weekNumber={selectedWeek} onClose={() => setExplainStudentId(null)} />}
       {/* ── SECTION A: PAGE HEADER ── */}
