@@ -163,7 +163,7 @@ export const DailyLogModalV2: React.FC<DailyLogModalV2Props> = ({
     if (selectedBehaviors.length === 0) return;
     setSelectedBehaviors((prev) =>
       prev.flatMap((item) => {
-        if (item.category.id === 'custom') return [item];
+        if (item.category.id === 'custom' || item.category.id?.startsWith('builtin_')) return [item];
         const latest = behaviorCategories.find((c) => c.id === item.category.id && c.isActive);
         if (!latest) return [];
         return [{ ...item, category: latest }];

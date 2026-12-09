@@ -10,7 +10,7 @@ const specificNames: Record<string, string[]> = {
     'Mất trật tự trong giờ học',
     'Làm việc riêng trong giờ học',
     'Không ghi chép bài',
-    'Không trực nhật',
+    'Trực nhật muộn',
     'Ăn quà vặt',
   ],
   'Đi học muộn/ Vào lớp muộn': ['Đi học muộn'],
@@ -25,6 +25,8 @@ const specificNames: Record<string, string[]> = {
     'Không ghi chép bài',
   ],
   'Thiếu sách vở, đồ dùng học tập': ['Thiếu sách vở, đồ dùng học tập'],
+  'Trực nhật muộn': ['Trực nhật muộn'],
+  'Không trực nhật': ['Không trực nhật'],
   'Không trực nhật/ Trốn trực nhật lớp': ['Không trực nhật'],
   'Ăn quà vặt trong giờ': ['Ăn quà vặt'],
   'bị điểm kém dưới 5': ['Bị điểm kém dưới 5'],
@@ -153,14 +155,22 @@ export function getBehaviorSuggestions(categories: BehaviorCategory[], query: st
   const words = removeVietnameseAccents(query).split(/\s+/).filter(Boolean);
   const seenKeys = new Set<string>();
 
-  return categories.flatMap((category) => {
+  const results = categories.flatMap((category) => {
     const trimmedName = (category.name || '').trim();
     const names = specificNames[trimmedName] || specificNames[category.name] || [category.name];
     return names
-      .map((name) => ({ category, name }))
+      .map((name) => {
+        // Chuẩn hóa mức điểm quy định: Không trực nhật (-2đ), Trực nhật muộn (-1đ)
+        let effectiveCat = category;
+        const normName = removeVietnameseAccents(name.toLowerCase());
+        if (category.type === 'deduct' && normName === 'khong truc nhat' && category.defaultScore !== 2) {
+          effectiveCat = { ...category, defaultScore: 2 };
+        }
+        return { category: effectiveCat, name };
+      })
       .filter(({ name, category: cat }) => {
         // Deduplicate identical behaviors across categories
-        const dedupeKey = `${cat.type}_${cat.defaultScore}_${removeVietnameseAccents(name.toLowerCase())}`;
+        const dedupeKey = `${cat.type}_${removeVietnameseAccents(name.toLowerCase())}`;
         if (seenKeys.has(dedupeKey)) return false;
         seenKeys.add(dedupeKey);
 
@@ -171,4 +181,53 @@ export function getBehaviorSuggestions(categories: BehaviorCategory[], query: st
         return words.every((word) => searchable.includes(word));
       });
   });
+
+  // Đảm bảo 2 lỗi trực nhật chuẩn luôn sẵn có ở mục Trừ điểm vi phạm (kể cả trên lớp đã tạo cũ trên Cloud)
+  const sampleDeduct = categories.find((c) => c.type === 'deduct');
+  if (sampleDeduct) {
+    const builtInCleaningRules: Array<{
+      id: string;
+      code: string;
+      name: string;
+      defaultScore: number;
+      keywords: string[];
+    }> = [
+      {
+        id: 'builtin_truc_nhat_muon',
+        code: 'L06B',
+        name: 'Trực nhật muộn',
+        defaultScore: 1,
+        keywords: ['truc nhat muon', 'truc nhat', 've sinh muon'],
+      },
+      {
+        id: 'builtin_khong_truc_nhat',
+        code: 'L06',
+        name: 'Không trực nhật',
+        defaultScore: 2,
+        keywords: ['khong truc nhat', 'tron truc nhat', 'truc nhat', 've sinh'],
+      },
+    ];
+
+    for (const rule of builtInCleaningRules) {
+      const dedupeKey = `deduct_${removeVietnameseAccents(rule.name.toLowerCase())}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      const searchable = removeVietnameseAccents([rule.name, rule.code, ...rule.keywords].join(' '));
+      if (words.every((word) => searchable.includes(word))) {
+        seenKeys.add(dedupeKey);
+        results.push({
+          category: {
+            ...sampleDeduct,
+            id: rule.id,
+            code: rule.code,
+            name: rule.name,
+            defaultScore: rule.defaultScore,
+            keywords: rule.keywords,
+          },
+          name: rule.name,
+        });
+      }
+    }
+  }
+
+  return results;
 }

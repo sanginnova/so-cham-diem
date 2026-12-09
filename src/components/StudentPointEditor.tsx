@@ -248,6 +248,8 @@ export function StudentPointEditor({
         'Trốn tiết',
         'Mất trật tự trong giờ học',
         'Không nộp điện thoại',
+        'Trực nhật muộn',
+        'Không trực nhật',
       ];
       return topNames
         .map((name) => availableBehaviorSuggestions.find((s) => s.name === name))
@@ -271,6 +273,7 @@ export function StudentPointEditor({
       let groupName = 'Hành vi khác';
       if (newType === 'deduct') {
         if (s.category.defaultScore === 1) groupName = 'Lỗi trừ 1 điểm (-1đ)';
+        else if (s.category.defaultScore === 2) groupName = 'Lỗi trừ 2 điểm (-2đ)';
         else if (s.category.defaultScore === 3) groupName = 'Lỗi trừ 3 điểm (-3đ)';
         else if (s.category.defaultScore === 5) groupName = 'Lỗi trừ 5 điểm (-5đ)';
         else if (s.category.defaultScore === 0.5) groupName = 'Chuyên cần (-0.5đ)';
