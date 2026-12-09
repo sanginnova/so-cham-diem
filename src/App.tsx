@@ -75,8 +75,8 @@ function MainApp() {
   };
 
   const setActiveTab = (tab: TabType) => {
-    const isAcademicTab = ['gradebook', 'teaching-classes', 'subject-statistics', 'subject-attendance', 'teaching-schedule', 'random-picker'].includes(tab);
-    const isSharedTab = ['students', 'settings', 'admin', 'seating-chart'].includes(tab);
+    const isAcademicTab = ['gradebook', 'teaching-classes', 'subject-statistics', 'teaching-schedule', 'random-picker'].includes(tab);
+    const isSharedTab = ['students', 'settings', 'admin', 'seating-chart', 'subject-attendance'].includes(tab);
     if (isAcademicTab) {
       setAcademicMode(true);
     } else if (!isSharedTab) {
@@ -384,7 +384,9 @@ function MainApp() {
           {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'seating-chart' && <SeatingChartView key={classConfig.id} />}
           {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'teaching-classes' && <TeachingClassesView onOpenGradebook={() => setActiveTab('gradebook')} onNavigateTab={setActiveTab} />}
           {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'subject-statistics' && <SubjectStatisticsView onOpenGradebook={() => setActiveTab('gradebook')} />}
-          {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'subject-attendance' && <SubjectAttendanceView key={classConfig.id} />}
+          {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'subject-attendance' && (
+            <SubjectAttendanceView key={classConfig.id} mode={academicMode ? 'subject' : 'homeroom'} />
+          )}
           {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'teaching-schedule' && (
             <TeacherTimetableView onNavigateTab={setActiveTab} />
           )}

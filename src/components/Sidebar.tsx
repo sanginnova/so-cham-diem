@@ -215,6 +215,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               shortLabel: 'Danh sách',
               icon: Users,
             },
+            ...(['teacher', 'admin', 'owner'].includes(userRole)
+              ? [
+                  {
+                    id: 'subject-attendance' as TabType,
+                    label: 'Điểm danh hàng ngày',
+                    shortLabel: 'Điểm danh',
+                    icon: CalendarCheck,
+                  },
+                ]
+              : []),
             {
               id: 'attendance-report' as TabType,
               label: 'Chuyên cần & nghỉ học',

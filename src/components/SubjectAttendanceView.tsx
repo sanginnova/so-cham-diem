@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useSubjectRoster } from '../hooks/useSubjectRoster';
+import { sameLogEntry } from '../lib/scoreBreakdown';
+import { removeVietnameseAccents } from '../lib/utils';
 import {
   ATTENDANCE_STATUSES,
   type AttendanceStatus,
@@ -67,17 +69,25 @@ const PERIOD_INFO: Record<number, { label: string; time: string; session: 'morni
 
 const NOTE_PRESETS = ['Ốm', 'Có đơn', 'Bận việc gia đình', 'Đi muộn 15p', 'Trễ xe', 'Khám bệnh'];
 
-export function SubjectAttendanceView() {
+export function SubjectAttendanceView({ mode = 'subject' }: { mode?: 'homeroom' | 'subject' } = {}) {
   const {
     classConfig,
     activeAccount,
     workspaceClasses,
     students: ownStudents,
+    behaviorCategories,
+    disciplineLogs,
+    isPeriodLocked,
+    addBulkDisciplineLogs,
   } = useApp();
 
+  const isHomeroomMode = mode === 'homeroom';
   const teacherId = activeAccount?.uid || '';
   const teacherName = classConfig.homeroomTeacher || activeAccount?.displayName || 'Nguyễn Văn Sang';
-  const subjectName = classConfig.subjectName || classConfig.teachingSubject || 'Bộ môn';
+  const subjectName = isHomeroomMode
+    ? 'Chủ nhiệm'
+    : classConfig.subjectName || classConfig.teachingSubject || 'Bộ môn';
+  const [isSyncingConduct, setIsSyncingConduct] = useState(false);
 
   const { students, ready: rosterReady, error: rosterError } = useSubjectRoster(
     classConfig,
@@ -368,6 +378,124 @@ export function SubjectAttendanceView() {
     setShowQuickAbsentPanel(false);
   };
 
+  // Đồng bộ kết quả điểm danh (Vắng có phép / Không phép / Đi muộn / Bỏ tiết) sang Sổ Nề Nếp GVCN
+  const handleSyncToConductLog = async () => {
+    const periodLabel = PERIOD_INFO[selectedPeriod]?.label || `Tiết ${selectedPeriod}`;
+    const targetWeek =
+      classConfig.weeks.find((w) => w.startDate <= selectedDate && selectedDate <= w.endDate) ||
+      classConfig.weeks[0];
+    const weekNumber = targetWeek?.weekNumber || 1;
+    const month = targetWeek?.month || Number(selectedDate.split('-')[1]) || new Date().getMonth() + 1;
+
+    if (isPeriodLocked('week', weekNumber)) {
+      setMessage(`⚠️ Tuần ${weekNumber} đã bị khóa thi đua. Không thể đồng bộ sang Sổ Nề Nếp.`);
+      return;
+    }
+
+    const activeDeductCats = behaviorCategories.filter((c) => c.isActive && c.type === 'deduct');
+    const findCategory = (keywords: string[], fallbackCode: string, fallbackName: string, fallbackScore: number) => {
+      const matched = activeDeductCats.find((c) => {
+        const norm = removeVietnameseAccents(c.name.toLowerCase());
+        return keywords.some((kw) => norm.includes(kw));
+      });
+      return {
+        code: matched?.code || fallbackCode,
+        name: fallbackName,
+        score: matched?.defaultScore ?? fallbackScore,
+        basis: matched?.basisOrRegulation || 'Quy định theo dõi chuyên cần',
+      };
+    };
+
+    const statusConfig: Record<Exclude<AttendanceStatus, 'present'>, { code: string; name: string; score: number; basis: string }> = {
+      excused: findCategory(['co phep'], 'L09', 'Nghỉ học có phép', 0.5),
+      unexcused: findCategory(['khong phep', 'tu do'], 'L03', 'Nghỉ học không phép', 3),
+      late: findCategory(['di hoc muon', 'di muon'], 'L01', 'Đi học muộn', 1),
+      truant: findCategory(['tron tiet', 'bo tiet'], 'L03', 'Trốn tiết', 3),
+    };
+
+    const payloads: Array<{
+      date: string;
+      month: number;
+      weekNumber: number;
+      studentId: string;
+      studentCode: string;
+      studentName: string;
+      behaviorCode: string;
+      behaviorDescription: string;
+      type: 'deduct';
+      scorePerUnit: number;
+      count: number;
+      periodOrTime: string;
+      reporter: string;
+      basisOrRegulation: string;
+      note: string;
+    }> = [];
+    let skippedDuplicates = 0;
+
+    activeStudents.forEach((student) => {
+      const rec = currentSession?.records[student.id];
+      const st = rec?.status || 'present';
+      if (st === 'present') return;
+      const cfg = statusConfig[st];
+      const candidate = {
+        studentId: student.id,
+        date: selectedDate,
+        behaviorCode: cfg.code,
+        behaviorDescription: cfg.name,
+        type: 'deduct' as const,
+        periodOrTime: periodLabel,
+      };
+      if (disciplineLogs.some((l) => sameLogEntry(l, candidate))) {
+        skippedDuplicates++;
+        return;
+      }
+      payloads.push({
+        date: selectedDate,
+        month,
+        weekNumber,
+        studentId: student.id,
+        studentCode: student.studentCode,
+        studentName: student.fullName,
+        behaviorCode: cfg.code,
+        behaviorDescription: cfg.name,
+        type: 'deduct',
+        scorePerUnit: cfg.score,
+        count: 1,
+        periodOrTime: periodLabel,
+        reporter: teacherName,
+        basisOrRegulation: cfg.basis,
+        note: rec?.note?.trim() || 'Đồng bộ từ điểm danh GVCN',
+      });
+    });
+
+    // Luôn lưu dữ liệu điểm danh trên máy trước
+    saveDeviceSubjectAttendance(localStorage, teacherId, book);
+    setHasChanges(false);
+
+    if (payloads.length === 0) {
+      setMessage(
+        skippedDuplicates > 0
+          ? `✓ Tất cả ${skippedDuplicates} học sinh vắng/muộn trong ${periodLabel} đã có trong Sổ Nề Nếp (không ghi trùng).`
+          : `✓ Đã lưu điểm danh ${periodLabel}. Không có học sinh nào vắng/muộn cần ghi sang Sổ Nề Nếp.`
+      );
+      return;
+    }
+
+    try {
+      setIsSyncingConduct(true);
+      await addBulkDisciplineLogs(payloads);
+      setMessage(
+        `✓ Đã lưu điểm danh và ghi ${payloads.length} bản ghi chuyên cần vào Sổ Nề Nếp (Tuần ${weekNumber})${
+          skippedDuplicates > 0 ? ` • bỏ qua ${skippedDuplicates} bản ghi đã tồn tại` : ''
+        }.`
+      );
+    } catch (err: any) {
+      setMessage(`⚠️ Lỗi khi ghi vào Sổ Nề Nếp: ${err?.message || String(err)}`);
+    } finally {
+      setIsSyncingConduct(false);
+    }
+  };
+
   // Save changes to device storage immediately
   const handleSave = () => {
     saveDeviceSubjectAttendance(localStorage, teacherId, book);
@@ -529,7 +657,7 @@ export function SubjectAttendanceView() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-                Điểm danh bộ môn {subjectName}
+                {isHomeroomMode ? 'Điểm danh lớp chủ nhiệm' : `Điểm danh bộ môn ${subjectName}`}
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
                 Lớp {classConfig.className}
@@ -556,6 +684,20 @@ export function SubjectAttendanceView() {
 
         {/* Action Buttons Top */}
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Nút đồng bộ sang Sổ Nề Nếp (chế độ GVCN) */}
+          {isHomeroomMode && (
+            <button
+              type="button"
+              disabled={isSyncingConduct}
+              onClick={handleSyncToConductLog}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white shadow-sm transition active:scale-95 cursor-pointer"
+              title="Lưu điểm danh và tự động ghi học sinh vắng/muộn/trốn tiết vào Sổ Nề Nếp (trừ điểm chuyên cần)"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              <span>{isSyncingConduct ? 'Đang ghi...' : 'Ghi vào Sổ Nề Nếp'}</span>
+            </button>
+          )}
+
           {/* Nút sao chép báo cáo tiết học */}
           <button
             type="button"

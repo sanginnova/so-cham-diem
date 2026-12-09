@@ -360,6 +360,16 @@ ${absentListText || 'Toàn lớp đi học đầy đủ 100%, không có học s
 
         {/* Scope selector & actions */}
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('subject-attendance')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition active:scale-95 cursor-pointer"
+            title="Mở bảng điểm danh hàng ngày cho lớp"
+          >
+            <CalendarCheck className="h-3.5 w-3.5" />
+            <span>Điểm danh ngay</span>
+          </button>
+
           {/* Chọn Phạm vi: Tuần / Tháng / Học kỳ / Cả năm */}
           <div className="flex items-center bg-slate-100 dark:bg-slate-750 p-1 rounded-xl text-xs font-semibold">
             <button
