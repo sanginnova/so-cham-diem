@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Calendar } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { filterTeachingWorkspaces, workspaceSubject } from '../lib/teachingWorkspaces';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 
 export function TeachingClassesView({
   onOpenGradebook,

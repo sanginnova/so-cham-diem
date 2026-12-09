@@ -19,7 +19,7 @@ import {
   exportToExcel,
   getRankRangeDescription,
 } from '../lib/utils';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 import { SummaryZaloExportModal } from './SummaryZaloExportModal';
 import { PeriodLockBannerV2 } from './v2/PeriodLockBannerV2';
 

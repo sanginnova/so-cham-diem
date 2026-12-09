@@ -31,16 +31,19 @@ import {
   compareStudentCodes,
 } from '../lib/utils';
 import { Student, StudentWeeklySummary } from '../types';
+import type { TabType } from '../types/navigation';
 import { StudentReportZaloModal } from './StudentReportZaloModal';
 
 interface ParentReportViewProps {
   initialSelectedStudentId?: string | null;
   initialPeriod?: ReportPeriodSelection;
+  onNavigateTab?: (tab: TabType) => void;
 }
 
 export const ParentReportView: React.FC<ParentReportViewProps> = ({
   initialSelectedStudentId,
   initialPeriod,
+  onNavigateTab,
 }) => {
   const {
     students,
@@ -346,6 +349,27 @@ export const ParentReportView: React.FC<ParentReportViewProps> = ({
 
   return (
     <div className="space-y-5">
+      {/* Thanh chuyển tab con Phụ huynh: Zalo ↔ Phiếu báo */}
+      {onNavigateTab && (
+        <div className="inline-flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold gap-1 print:hidden">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('zalo-composer')}
+            className="px-3.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition flex items-center gap-1.5 cursor-pointer"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>Gửi tin phụ huynh (Zalo)</span>
+          </button>
+          <button
+            type="button"
+            className="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white shadow-xs flex items-center gap-1.5 cursor-pointer"
+          >
+            <MessageSquareShare className="h-3.5 w-3.5" />
+            <span>Phiếu báo phụ huynh</span>
+          </button>
+        </div>
+      )}
+
       <FamilyManagement />
       {/* Header */}
       <div className="bg-white dark:bg-slate-800 p-4 sm:p-5 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">

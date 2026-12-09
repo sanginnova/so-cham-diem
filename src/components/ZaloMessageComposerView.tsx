@@ -44,7 +44,7 @@ import {
 } from '../lib/zaloMessageTemplates';
 import { formatVietnameseDate, formatVietnameseNumber } from '../lib/utils';
 import { currentSchoolWeek } from '../lib/weeklyPeriod';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 
 interface ZaloMessageComposerViewProps {
   initialStudentId?: string | null;
@@ -440,7 +440,28 @@ export const ZaloMessageComposerView: React.FC<ZaloMessageComposerViewProps> = (
   }, [resolvedMessage]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Thanh chuyển tab con Phụ huynh: Zalo ↔ Phiếu báo */}
+      {onNavigateTab && (
+        <div className="inline-flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold gap-1 print:hidden">
+          <button
+            type="button"
+            className="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white shadow-xs flex items-center gap-1.5 cursor-pointer"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            <span>Gửi tin phụ huynh (Zalo)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('parent-report')}
+            className="px-3.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition flex items-center gap-1.5 cursor-pointer"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>Phiếu báo phụ huynh</span>
+          </button>
+        </div>
+      )}
+
       {/* Top Banner / Header */}
       <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

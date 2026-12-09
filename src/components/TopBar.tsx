@@ -19,7 +19,7 @@ import {
   GraduationCap,
   Layers,
 } from 'lucide-react';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 import { useApp } from '../context/AppContext';
 import { PWAInstallButton } from './PWAInstallButton';
 import { APP_VERSION } from '../version';
@@ -121,22 +121,19 @@ export const TopBar: React.FC<TopBarProps> = ({
             </button>
           )}
 
-          {/* Breadcrumb section info */}
+          {/* Breadcrumb / Current Page Title */}
           <div className="flex items-center gap-2 min-w-0">
-            <div className="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 flex items-center justify-center shrink-0">
+            <div className="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 flex items-center justify-center shrink-0 md:hidden">
               <GraduationCap className="h-4 w-4" />
             </div>
-            <div className="min-w-0 truncate">
-              <div className="flex items-center gap-1.5 text-xs">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-xs sm:text-sm">
                 <span className="font-extrabold text-slate-900 dark:text-white truncate">
-                  Sổ Chấm Điểm
-                </span>
-                <span className="text-3xs px-1.5 py-0.2 font-bold rounded-md bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
-                  v3.0
+                  {currentTabInfo.title}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate hidden lg:block">
-                {currentTabInfo.section} · <span className="text-slate-600 dark:text-slate-300 font-medium">{currentTabInfo.title}</span>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate hidden sm:block">
+                {currentTabInfo.section}
               </p>
             </div>
           </div>
@@ -150,62 +147,37 @@ export const TopBar: React.FC<TopBarProps> = ({
               title="Tìm kiếm học sinh hoặc chức năng (⌘K hoặc Ctrl+K)"
             >
               <Search className="h-3.5 w-3.5 text-blue-500" />
-              <span className="text-xs font-medium">Tìm kiếm...</span>
-              <kbd className="px-1.5 py-0.5 bg-white dark:bg-slate-700 text-slate-500 dark:text-slate-400 font-mono text-[10px] rounded border border-slate-200 dark:border-slate-600">
+              <span className="hidden lg:inline text-xs font-medium">Tìm kiếm...</span>
+              <kbd className="hidden lg:inline px-1.5 py-0.5 bg-white dark:bg-slate-700 text-slate-500 dark:text-slate-400 font-mono text-[10px] rounded border border-slate-200 dark:border-slate-600">
                 ⌘K
               </kbd>
             </button>
           )}
         </div>
 
-        {/* ── ZONE 2: CENTER (Mode Switcher GVCN/GVBM + Class Context Pill) ── */}
+        {/* ── ZONE 2: CENTER (Chỉ hiện trên màn hình nhỏ vì Desktop đã có ở Sidebar & Thanh Lớp) ── */}
         {!isGuestOrPortal && (
-          <div className="hidden md:flex items-center gap-2 min-w-0 shrink">
-            {/* Mode Switcher Pill */}
-            <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold shrink-0">
+          <div className="flex md:hidden items-center gap-1.5 shrink-0">
+            <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] font-bold">
               <button
                 type="button"
                 onClick={() => onNavigateTab('daily-log')}
-                className={`px-3 py-1 rounded-lg flex items-center gap-1.5 transition cursor-pointer ${
-                  !academicMode
-                    ? 'bg-blue-600 text-white shadow-2xs font-bold'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                className={`px-2 py-1 rounded-lg transition cursor-pointer ${
+                  !academicMode ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-500'
                 }`}
-                title="Chế độ GVCN - Quản lý nề nếp thi đua & chấm điểm rèn luyện"
               >
-                <Home className="h-3.5 w-3.5" />
-                <span>GVCN</span>
+                GVCN
               </button>
               <button
                 type="button"
                 onClick={() => onNavigateTab('gradebook')}
-                className={`px-3 py-1 rounded-lg flex items-center gap-1.5 transition cursor-pointer ${
-                  academicMode
-                    ? 'bg-purple-600 text-white shadow-2xs font-bold'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                className={`px-2 py-1 rounded-lg transition cursor-pointer ${
+                  academicMode ? 'bg-purple-600 text-white shadow-2xs' : 'text-slate-500'
                 }`}
-                title="Chế độ GVBM - Sổ điểm bộ môn (Thông tư 22)"
               >
-                <BookOpen className="h-3.5 w-3.5" />
-                <span>GVBM</span>
+                GVBM
               </button>
             </div>
-
-            {/* Class Context Pill */}
-            <button
-              type="button"
-              onClick={onOpenEditClassTeacherModal}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition cursor-pointer truncate max-w-[200px]"
-              title="Nhấn để xem thông tin lớp học và phân công giảng dạy"
-            >
-              <span className="truncate">Lớp {classConfig.className || '10A8'}</span>
-              <span className="text-[10px] text-slate-400 font-normal">·</span>
-              <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                {classConfig.classType === 'subject'
-                  ? (classConfig.subjectName || classConfig.teachingSubject ? `Môn ${classConfig.subjectName || classConfig.teachingSubject}` : 'Bộ môn')
-                  : (classConfig.homeroomTeacher || 'GVCN')}
-              </span>
-            </button>
           </div>
         )}
 
@@ -352,7 +324,9 @@ export const TopBar: React.FC<TopBarProps> = ({
             </button>
           )}
 
-          <PWAInstallButton />
+          <div className="hidden 2xl:block">
+            <PWAInstallButton />
+          </div>
 
           {/* User Profile Menu */}
           {activeAccount && userRole !== 'guest' ? (

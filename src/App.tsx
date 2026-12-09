@@ -1,45 +1,50 @@
-import { CollectionsView } from './components/CollectionsView';
-import { HomeroomAssistantView } from './components/HomeroomAssistantView';
-import { SeatingChartView } from './components/SeatingChartView';
-import { SubjectGradebookView } from './components/SubjectGradebookView';
-import { TeachingClassesView } from './components/TeachingClassesView';
-import { SubjectStatisticsView } from './components/SubjectStatisticsView';
-import { SubjectAttendanceView } from './components/SubjectAttendanceView';
-import { TeacherTimetableView } from './components/TeacherTimetableView';
-const HomeroomClassTimetableView = React.lazy(() =>
-  import('./components/HomeroomClassTimetableView').then((m) => ({ default: m.HomeroomClassTimetableView }))
-);
 import React, { useState, useEffect } from 'react';
 import { currentSchoolYear } from './lib/classScope';
 import { AppProvider, useApp } from './context/AppContext';
-import { TabType } from './components/Navbar';
+import { TabType } from './types/navigation';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { ClassWorkspaceSwitcher } from './components/ClassWorkspaceSwitcher';
-import { DashboardView } from './components/DashboardView';
-import { DailyLogView } from './components/DailyLogView';
-import { WeeklySummaryView } from './components/WeeklySummaryView';
-import { MonthlySummaryView } from './components/MonthlySummaryView';
-import { SemesterView } from './components/SemesterView';
-import { AttendanceReportView } from './components/AttendanceReportView';
-import { StudentsView } from './components/StudentsView';
-import { BehaviorCatalogView } from './components/BehaviorCatalogView';
-import { ParentReportView } from './components/ParentReportView';
-import { ZaloMessageComposerView } from './components/ZaloMessageComposerView';
-import { RandomStudentPickerView } from './components/RandomStudentPickerView';
-import { SettingsBackupView } from './components/SettingsBackupView';
-import { EditClassTeacherModal } from './components/EditClassTeacherModal';
-import { PublicPortalView } from './components/PublicPortalView';
-import { PublicLiveScoreboardView } from './components/PublicLiveScoreboardView';
-import { PublicScoreboardModal } from './components/PublicScoreboardModal';
-import { AdminDashboardView } from './components/AdminDashboardView';
 import { InspectorBanner } from './components/InspectorBanner';
 import { LoginModal } from './components/LoginModal';
-import { CommandPalette } from './components/CommandPalette';
 import { MobileBottomNav } from './components/MobileBottomNav';
-import { HomeroomBookExportModal } from './components/HomeroomBookExportModal';
-import { ExportAllGradebooksModal } from './components/ExportAllGradebooksModal';
 import { initNativeShell } from './lib/nativeBridge';
+
+const lazyNamed = <T extends Record<string, any>, K extends keyof T>(
+  loader: () => Promise<T>,
+  exportName: K
+) => React.lazy(() => loader().then((m) => ({ default: m[exportName] })));
+
+const CollectionsView = lazyNamed(() => import('./components/CollectionsView'), 'CollectionsView');
+const HomeroomAssistantView = lazyNamed(() => import('./components/HomeroomAssistantView'), 'HomeroomAssistantView');
+const SeatingChartView = lazyNamed(() => import('./components/SeatingChartView'), 'SeatingChartView');
+const SubjectGradebookView = lazyNamed(() => import('./components/SubjectGradebookView'), 'SubjectGradebookView');
+const TeachingClassesView = lazyNamed(() => import('./components/TeachingClassesView'), 'TeachingClassesView');
+const SubjectStatisticsView = lazyNamed(() => import('./components/SubjectStatisticsView'), 'SubjectStatisticsView');
+const SubjectAttendanceView = lazyNamed(() => import('./components/SubjectAttendanceView'), 'SubjectAttendanceView');
+const TeacherTimetableView = lazyNamed(() => import('./components/TeacherTimetableView'), 'TeacherTimetableView');
+const HomeroomClassTimetableView = lazyNamed(() => import('./components/HomeroomClassTimetableView'), 'HomeroomClassTimetableView');
+const DashboardView = lazyNamed(() => import('./components/DashboardView'), 'DashboardView');
+const DailyLogView = lazyNamed(() => import('./components/DailyLogView'), 'DailyLogView');
+const WeeklySummaryView = lazyNamed(() => import('./components/WeeklySummaryView'), 'WeeklySummaryView');
+const MonthlySummaryView = lazyNamed(() => import('./components/MonthlySummaryView'), 'MonthlySummaryView');
+const SemesterView = lazyNamed(() => import('./components/SemesterView'), 'SemesterView');
+const AttendanceReportView = lazyNamed(() => import('./components/AttendanceReportView'), 'AttendanceReportView');
+const StudentsView = lazyNamed(() => import('./components/StudentsView'), 'StudentsView');
+const BehaviorCatalogView = lazyNamed(() => import('./components/BehaviorCatalogView'), 'BehaviorCatalogView');
+const ParentReportView = lazyNamed(() => import('./components/ParentReportView'), 'ParentReportView');
+const ZaloMessageComposerView = lazyNamed(() => import('./components/ZaloMessageComposerView'), 'ZaloMessageComposerView');
+const RandomStudentPickerView = lazyNamed(() => import('./components/RandomStudentPickerView'), 'RandomStudentPickerView');
+const SettingsBackupView = lazyNamed(() => import('./components/SettingsBackupView'), 'SettingsBackupView');
+const PublicPortalView = lazyNamed(() => import('./components/PublicPortalView'), 'PublicPortalView');
+const PublicLiveScoreboardView = lazyNamed(() => import('./components/PublicLiveScoreboardView'), 'PublicLiveScoreboardView');
+const AdminDashboardView = lazyNamed(() => import('./components/AdminDashboardView'), 'AdminDashboardView');
+
+const EditClassTeacherModal = lazyNamed(() => import('./components/EditClassTeacherModal'), 'EditClassTeacherModal');
+const CommandPalette = lazyNamed(() => import('./components/CommandPalette'), 'CommandPalette');
+const PublicScoreboardModal = lazyNamed(() => import('./components/PublicScoreboardModal'), 'PublicScoreboardModal');
+const HomeroomBookExportModal = lazyNamed(() => import('./components/HomeroomBookExportModal'), 'HomeroomBookExportModal');
+const ExportAllGradebooksModal = lazyNamed(() => import('./components/ExportAllGradebooksModal'), 'ExportAllGradebooksModal');
 
 function MainApp() {
   const { classConfig, workspaceClasses, userRole, activeAccount, isAuthLoading, selectWorkspaceClass } = useApp();
@@ -250,10 +255,12 @@ function MainApp() {
   if (liveClassId) {
     return (
       <>
-        <PublicLiveScoreboardView
-          classId={liveClassId}
-          onOpenLoginModal={() => setIsLoginModalOpen(true)}
-        />
+        <React.Suspense fallback={<div className="min-h-screen flex items-center justify-center text-slate-500 text-sm font-semibold">Đang tải bảng điểm trực tiếp…</div>}>
+          <PublicLiveScoreboardView
+            classId={liveClassId}
+            onOpenLoginModal={() => setIsLoginModalOpen(true)}
+          />
+        </React.Suspense>
         <LoginModal
           isOpen={isLoginModalOpen}
           onClose={() => setIsLoginModalOpen(false)}
@@ -310,6 +317,7 @@ function MainApp() {
         {/* Main Content Area */}
         {!['teaching-schedule', 'admin'].includes(activeTab) && <ClassWorkspaceSwitcher />}
         <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 pb-24 md:pb-8">
+          <React.Suspense fallback={<div className="py-16 text-center text-sm text-slate-500 font-semibold">Đang tải dữ liệu…</div>}>
           {/* Level 1: Public Guest Portal */}
           {(userRole === 'guest' || activeTab === 'portal') && (
             <PublicPortalView onOpenLoginModal={() => setIsLoginModalOpen(true)} />
@@ -377,15 +385,17 @@ function MainApp() {
           {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'collections' && <CollectionsView key={classConfig.id} />}
           {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'homeroom' && <HomeroomAssistantView key={classConfig.id} />}
           {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'class-schedule' && (
-            <React.Suspense fallback={<div className="p-8 text-center text-slate-500 font-semibold">Đang tải Thời khóa biểu lớp...</div>}>
-              <HomeroomClassTimetableView key={classConfig.id} onNavigateTab={setActiveTab} />
-            </React.Suspense>
+            <HomeroomClassTimetableView key={classConfig.id} onNavigateTab={setActiveTab} />
           )}
           {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'seating-chart' && <SeatingChartView key={classConfig.id} />}
           {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'teaching-classes' && <TeachingClassesView onOpenGradebook={() => setActiveTab('gradebook')} onNavigateTab={setActiveTab} />}
           {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'subject-statistics' && <SubjectStatisticsView onOpenGradebook={() => setActiveTab('gradebook')} />}
           {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'subject-attendance' && (
-            <SubjectAttendanceView key={classConfig.id} mode={academicMode ? 'subject' : 'homeroom'} />
+            <SubjectAttendanceView
+              key={classConfig.id}
+              mode={academicMode ? 'subject' : 'homeroom'}
+              onNavigateTab={setActiveTab}
+            />
           )}
           {['teacher', 'admin', 'owner'].includes(userRole) && activeTab === 'teaching-schedule' && (
             <TeacherTimetableView onNavigateTab={setActiveTab} />
@@ -395,7 +405,11 @@ function MainApp() {
           {userRole !== 'guest' && activeTab === 'categories' && <BehaviorCatalogView />}
 
           {userRole !== 'guest' && activeTab === 'parent-report' && (
-            <ParentReportView initialSelectedStudentId={reportStudentId} initialPeriod={reportPeriodSelection} />
+            <ParentReportView
+              initialSelectedStudentId={reportStudentId}
+              initialPeriod={reportPeriodSelection}
+              onNavigateTab={setActiveTab}
+            />
           )}
 
           {userRole !== 'guest' && activeTab === 'zalo-composer' && (
@@ -426,10 +440,12 @@ function MainApp() {
           )}
 
           {/* Global Modal for Teacher and Class Settings */}
-          <EditClassTeacherModal
-            isOpen={isEditClassModalOpen}
-            onClose={() => setIsEditClassModalOpen(false)}
-          />
+          {isEditClassModalOpen && (
+            <EditClassTeacherModal
+              isOpen={isEditClassModalOpen}
+              onClose={() => setIsEditClassModalOpen(false)}
+            />
+          )}
 
           {/* Global RBAC Login & Role Switcher Modal */}
           <LoginModal
@@ -438,31 +454,40 @@ function MainApp() {
           />
 
           {/* Command Palette (Quick Search Ctrl+K) */}
-          <CommandPalette
-            isOpen={isCommandPaletteOpen}
-            onClose={() => setIsCommandPaletteOpen(false)}
-            onNavigateTab={setActiveTab}
-            onOpenNewLogModal={() => setIsNewLogModalOpen(true)}
-            onSelectStudentForReport={handleSelectStudentForReport}
-          />
+          {isCommandPaletteOpen && (
+            <CommandPalette
+              isOpen={isCommandPaletteOpen}
+              onClose={() => setIsCommandPaletteOpen(false)}
+              onNavigateTab={setActiveTab}
+              onOpenNewLogModal={() => setIsNewLogModalOpen(true)}
+              onSelectStudentForReport={handleSelectStudentForReport}
+            />
+          )}
 
           {/* Public Scoreboard Real-time Live Share Modal */}
-          <PublicScoreboardModal
-            isOpen={isPublicScoreboardModalOpen}
-            onClose={() => setIsPublicScoreboardModalOpen(false)}
-          />
+          {isPublicScoreboardModalOpen && (
+            <PublicScoreboardModal
+              isOpen={isPublicScoreboardModalOpen}
+              onClose={() => setIsPublicScoreboardModalOpen(false)}
+            />
+          )}
 
           {/* Sổ Chủ Nhiệm (.docx) Export Modal chuẩn CĐN01 */}
-          <HomeroomBookExportModal
-            isOpen={isHomeroomBookModalOpen}
-            onClose={() => setIsHomeroomBookModalOpen(false)}
-          />
+          {isHomeroomBookModalOpen && (
+            <HomeroomBookExportModal
+              isOpen={isHomeroomBookModalOpen}
+              onClose={() => setIsHomeroomBookModalOpen(false)}
+            />
+          )}
 
           {/* Sổ điểm tất cả các lớp (.xlsx) Export Modal chuẩn TT 22 */}
-          <ExportAllGradebooksModal
-            isOpen={isExportAllGradebooksModalOpen}
-            onClose={() => setIsExportAllGradebooksModalOpen(false)}
-          />
+          {isExportAllGradebooksModalOpen && (
+            <ExportAllGradebooksModal
+              isOpen={isExportAllGradebooksModalOpen}
+              onClose={() => setIsExportAllGradebooksModalOpen(false)}
+            />
+          )}
+          </React.Suspense>
         </main>
 
         {/* Ergonomic Mobile Bottom Nav Bar (Thumb-zone UX) - Only for authenticated staff in workspace */}

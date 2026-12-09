@@ -17,7 +17,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 
 interface CommandPaletteProps {
   isOpen: boolean;

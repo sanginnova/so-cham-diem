@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { UserAccount, SchoolClass, UserRole } from '../types';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 import { PeriodLockManagerV2 } from './v2/PeriodLockManagerV2';
 
 interface AdminDashboardViewProps {

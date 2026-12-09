@@ -57,7 +57,7 @@ import { ConductSheetTable, ConductSheetRow } from './ConductSheetTable';
 import { getStudentConductDetail } from '../lib/conductReportHelper';
 import { exportConductSheetToExcel } from '../lib/conductReportExport';
 import { ImportConductSheetModal } from './ImportConductSheetModal';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 import { SummaryZaloExportModal } from './SummaryZaloExportModal';
 import { PeriodLockBannerV2 } from './v2/PeriodLockBannerV2';
 import { DailyLogModalV2 } from './v2/DailyLogModalV2';

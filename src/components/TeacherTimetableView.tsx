@@ -56,7 +56,7 @@ import {
   setWeekAsDefaultTimetable,
 } from '../lib/teacherTimetable';
 import { schoolWeeksFrom, defaultWeekOneStart } from '../lib/classScope';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 
 interface TeacherTimetableViewProps {
   onNavigateTab: (tab: TabType) => void;

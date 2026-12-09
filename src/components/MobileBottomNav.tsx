@@ -7,7 +7,7 @@ import {
   Menu,
   BookOpen,
 } from 'lucide-react';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 import { useApp } from '../context/AppContext';
 
 interface MobileBottomNavProps {

@@ -36,7 +36,7 @@ import {
   compareStudentCodes,
 } from '../lib/utils';
 import { classifyAttendance } from '../lib/attendanceStats';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 import { currentSchoolWeek } from '../lib/weeklyPeriod';
 
 interface AttendanceReportViewProps {
@@ -335,6 +335,25 @@ ${absentListText || 'Toàn lớp đi học đầy đủ 100%, không có học s
 
   return (
     <div className="space-y-5">
+      {/* Thanh chuyển tab con GVCN: Điểm danh ↔ Báo cáo chuyên cần */}
+      <div className="inline-flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold gap-1 print:hidden">
+        <button
+          type="button"
+          onClick={() => onNavigateTab('subject-attendance')}
+          className="px-3.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition flex items-center gap-1.5 cursor-pointer"
+        >
+          <CalendarCheck className="h-3.5 w-3.5" />
+          <span>Điểm danh hàng ngày</span>
+        </button>
+        <button
+          type="button"
+          className="px-3.5 py-1.5 rounded-lg bg-rose-600 text-white shadow-xs flex items-center gap-1.5 cursor-pointer"
+        >
+          <UserX className="h-3.5 w-3.5" />
+          <span>Báo cáo chuyên cần & nghỉ học</span>
+        </button>
+      </div>
+
       {/* HEADER SECTION */}
       <div className="bg-white dark:bg-slate-800 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
         <div>

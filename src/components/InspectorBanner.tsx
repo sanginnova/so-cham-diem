@@ -1,7 +1,7 @@
 import React from 'react';
 import { Eye, ShieldAlert, ArrowLeft } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 
 interface InspectorBannerProps {
   onNavigateTab: (tab: TabType) => void;

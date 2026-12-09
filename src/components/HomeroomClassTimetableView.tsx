@@ -45,7 +45,7 @@ import {
   SAMPLE_12B4_CLASS_TIMETABLE_RAW_TSV,
 } from '../lib/classTimetable';
 import { schoolWeeksFrom, defaultWeekOneStart } from '../lib/classScope';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 
 interface HomeroomClassTimetableViewProps {
   onNavigateTab?: (tab: TabType) => void;

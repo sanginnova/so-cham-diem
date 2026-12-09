@@ -31,7 +31,7 @@ import {
   Sparkles,
   Calendar,
 } from 'lucide-react';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 import { useApp } from '../context/AppContext';
 import { APP_VERSION } from '../version';
 
@@ -52,6 +52,7 @@ interface SubMenuItem {
   label: string;
   icon: React.FC<{ className?: string }>;
   shortLabel?: string;
+  matchTabs?: TabType[];
 }
 
 interface MenuGroup {
@@ -215,35 +216,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
               shortLabel: 'Danh sách',
               icon: Users,
             },
-            ...(['teacher', 'admin', 'owner'].includes(userRole)
-              ? [
-                  {
-                    id: 'subject-attendance' as TabType,
-                    label: 'Điểm danh hàng ngày',
-                    shortLabel: 'Điểm danh',
-                    icon: CalendarCheck,
-                  },
-                ]
-              : []),
             {
-              id: 'attendance-report' as TabType,
-              label: 'Chuyên cần & nghỉ học',
-              shortLabel: 'Nghỉ học',
-              icon: UserX,
+              id: (['teacher', 'admin', 'owner'].includes(userRole) ? 'subject-attendance' : 'attendance-report') as TabType,
+              label: 'Điểm danh & Chuyên cần',
+              shortLabel: 'Điểm danh',
+              icon: CalendarCheck,
+              matchTabs: ['subject-attendance', 'attendance-report'],
             },
             ...(userRole !== 'monitor'
               ? [
                   {
                     id: 'zalo-composer' as TabType,
-                    label: 'Liên hệ phụ huynh (Zalo)',
-                    shortLabel: 'Gửi Zalo',
+                    label: 'Phụ huynh (Zalo & Phiếu)',
+                    shortLabel: 'Phụ huynh',
                     icon: MessageSquareText,
-                  },
-                  {
-                    id: 'parent-report' as TabType,
-                    label: 'Phiếu báo phụ huynh',
-                    shortLabel: 'Phiếu báo PH',
-                    icon: MessageSquareShare,
+                    matchTabs: ['zalo-composer', 'parent-report'] as TabType[],
                   },
                 ]
               : []),
@@ -468,8 +455,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
-      {/* ── BỘ CHUYỂN PHÂN HỆ: GVCN vs GVBM & ĐỔI VAI TRÒ ── */}
-      <div className="px-3 pt-3 pb-2 border-b border-slate-800 shrink-0 space-y-2">
+      {/* ── BỘ CHUYỂN PHÂN HỆ: GVCN vs GVBM ── */}
+      <div className="px-3 pt-3 pb-2.5 border-b border-slate-800 shrink-0">
         <div className="grid grid-cols-2 p-1 bg-slate-950/80 rounded-xl border border-slate-800/80 gap-1 text-[11px] font-bold">
           <button
             type="button"
@@ -482,7 +469,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             title="Phân hệ GVCN: Chấm điểm rèn luyện (Nề nếp, chuyên cần, thi đua)"
           >
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-            {(!isCollapsed || isOpenMobile) && <span>🏠 GVCN</span>}
+            {(!isCollapsed || isOpenMobile) && <span>GVCN</span>}
           </button>
           <button
             type="button"
@@ -495,22 +482,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             title="Phân hệ GVBM: Chấm điểm học lực bộ môn (15 phút, 30 phút, 1 tiết...)"
           >
             <BookOpen className="h-3.5 w-3.5 shrink-0" />
-            {(!isCollapsed || isOpenMobile) && <span>📚 GVBM</span>}
+            {(!isCollapsed || isOpenMobile) && <span>GVBM</span>}
           </button>
         </div>
-
-        {/* Nút bấm Đổi vai trò GVCN/GVBM trực tiếp trong sidebar */}
-        {(!isCollapsed || isOpenMobile) && onOpenEditClassTeacherModal && userRole !== 'monitor' && (
-          <button
-            type="button"
-            onClick={onOpenEditClassTeacherModal}
-            className="w-full py-1.5 px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs active:scale-98"
-            title="Cài đặt đổi vai trò Lớp Chủ nhiệm (GVCN) ↔ Lớp Bộ môn (GVBM), đổi môn dạy hoặc đổi giáo viên"
-          >
-            <UserCog className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-            <span>⚙️ Đổi GVCN / GVBM</span>
-          </button>
-        )}
       </div>
 
       {/* ── Navigation Tree Theo Phân Hệ ── */}
@@ -621,7 +595,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <div className="mt-1 ml-4 pl-3 border-l-2 border-slate-800 space-y-1">
                       {group.subItems.map((sub) => {
                         const SubIcon = sub.icon;
-                        const isSubActive = activeTab === sub.id;
+                        const isSubActive = sub.matchTabs
+                          ? sub.matchTabs.includes(activeTab)
+                          : activeTab === sub.id;
                         return (
                           <button
                             key={sub.id}

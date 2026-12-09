@@ -55,7 +55,7 @@ import {
   compareVietnameseNames,
   compareStudentCodes,
 } from '../lib/utils';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 
 interface StudentsViewProps {
   onNavigateTab: (tab: TabType) => void;

@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatVietnameseDate, formatVietnameseNumber, getRankBadgeClass, getRankRangeDescription } from '../lib/utils';
-import { TabType } from './Navbar';
+import { TabType } from '../types/navigation';
 import { ClassMonitorManagementCard } from './v2/ClassMonitorManagementCard';
 import { CreateClassMonitorModal } from './v2/CreateClassMonitorModal';
 
