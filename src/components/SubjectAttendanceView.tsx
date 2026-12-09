@@ -21,11 +21,17 @@ import {
   Zap,
   Filter,
   RotateCcw,
+  ArrowDownAZ,
+  ArrowUpAZ,
+  ArrowDown01,
+  ArrowUp10,
+  ArrowUpDown,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useSubjectRoster } from '../hooks/useSubjectRoster';
 import { sameLogEntry } from '../lib/scoreBreakdown';
-import { removeVietnameseAccents } from '../lib/utils';
+import { localDateString } from '../lib/logValidation';
+import { removeVietnameseAccents, compareVietnameseNames, compareStudentCodes } from '../lib/utils';
 import type { TabType } from '../types/navigation';
 import {
   ATTENDANCE_STATUSES,
@@ -105,8 +111,47 @@ export function SubjectAttendanceView({
   // Chỉ áp dụng điểm danh cho học sinh đang học
   const activeStudents = useMemo(() => students.filter((s) => s.status === 'active'), [students]);
 
+  // Sắp xếp danh sách học sinh: mặc định theo Họ và tên chuẩn tiếng Việt (A → Z)
+  const [sortField, setSortField] = useState<'name' | 'code' | 'default'>(() => {
+    const saved = localStorage.getItem('attendance_students_sort_field');
+    if (saved === 'name' || saved === 'code' || saved === 'default') return saved;
+    return 'name';
+  });
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>(() => {
+    const saved = localStorage.getItem('attendance_students_sort_dir');
+    return saved === 'desc' ? 'desc' : 'asc';
+  });
+
+  const handleSortChange = (field: 'name' | 'code' | 'default', direction?: 'asc' | 'desc') => {
+    setSortField(field);
+    const nextDir = direction !== undefined ? direction : (sortField === field && sortDirection === 'asc' ? 'desc' : 'asc');
+    setSortDirection(nextDir);
+    localStorage.setItem('attendance_students_sort_field', field);
+    localStorage.setItem('attendance_students_sort_dir', nextDir);
+  };
+
+  const handleHeaderSort = (field: 'name' | 'code') => {
+    if (sortField !== field) {
+      handleSortChange(field, 'asc');
+    } else if (sortDirection === 'asc') {
+      handleSortChange(field, 'desc');
+    } else {
+      handleSortChange('default', 'asc');
+    }
+  };
+
+  const sortedActiveStudents = useMemo(() => {
+    if (sortField === 'name') {
+      return [...activeStudents].sort((a, b) => compareVietnameseNames(a, b, sortDirection));
+    }
+    if (sortField === 'code') {
+      return [...activeStudents].sort((a, b) => compareStudentCodes(a.studentCode, b.studentCode, sortDirection));
+    }
+    return activeStudents;
+  }, [activeStudents, sortField, sortDirection]);
+
   const [viewTab, setViewTab] = useState<'session' | 'overview'>('session');
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(() => localDateString());
   const [selectedPeriod, setSelectedPeriod] = useState<number>(() => getSuggestedPeriod());
   const [lessonTitle, setLessonTitle] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -173,15 +218,15 @@ export function SubjectAttendanceView({
     return () => clearTimeout(timer);
   }, [book, hasChanges, teacherId]);
 
-  // Chuyển ngày tiện lợi
+  // Chuyển ngày tiện lợi (dùng giờ địa phương tránh lệch ngày UTC)
   const handleShiftDate = (days: number) => {
-    const d = new Date(selectedDate);
-    d.setDate(d.getDate() + days);
-    setSelectedDate(d.toISOString().slice(0, 10));
+    const [y, m, day] = selectedDate.split('-').map(Number);
+    const d = new Date(y, (m || 1) - 1, (day || 1) + days);
+    setSelectedDate(localDateString(d));
   };
 
   const handleSetToday = () => {
-    setSelectedDate(new Date().toISOString().slice(0, 10));
+    setSelectedDate(localDateString());
     setSelectedPeriod(getSuggestedPeriod());
   };
 
@@ -323,15 +368,15 @@ export function SubjectAttendanceView({
     const rawNumbers = quickAbsentInput
       .split(/[,;\s]+/)
       .map(item => parseInt(item.trim(), 10))
-      .filter(num => !isNaN(num) && num >= 1 && num <= activeStudents.length);
+      .filter(num => !isNaN(num) && num >= 1 && num <= sortedActiveStudents.length);
 
     if (rawNumbers.length === 0) {
-      setMessage(`Không tìm thấy STT hợp lệ (STT phải từ 1 đến ${activeStudents.length}).`);
+      setMessage(`Không tìm thấy STT hợp lệ (STT phải từ 1 đến ${sortedActiveStudents.length}).`);
       return;
     }
 
     const absentStudentIds = new Set(
-      rawNumbers.map(stt => activeStudents[stt - 1].id)
+      rawNumbers.map(stt => sortedActiveStudents[stt - 1].id)
     );
 
     setBook(prev => {
@@ -521,7 +566,7 @@ export function SubjectAttendanceView({
     try {
       exportSubjectAttendanceToExcel({
         book,
-        students: activeStudents,
+        students: sortedActiveStudents,
         className: classConfig.className,
         teacherName,
       });
@@ -535,7 +580,7 @@ export function SubjectAttendanceView({
   const handleCopySessionReport = () => {
     const absentList: { stt: number; name: string; status: AttendanceStatus; note?: string }[] = [];
 
-    activeStudents.forEach((student, idx) => {
+    sortedActiveStudents.forEach((student, idx) => {
       const rec = currentSession?.records[student.id];
       const st = rec?.status || 'present';
       if (st !== 'present') {
@@ -609,15 +654,17 @@ export function SubjectAttendanceView({
     };
   }, [activeStudents, currentSession]);
 
-  // Filter students by query and status filter
+  // Filter students by query and status filter (preserving sort order)
   const filteredStudents = useMemo(() => {
-    let result = activeStudents;
+    let result = sortedActiveStudents;
 
-    // Filter by query
-    const q = searchQuery.toLowerCase().trim();
+    // Filter by query (hỗ trợ tìm không dấu tiếng Việt)
+    const q = removeVietnameseAccents(searchQuery.trim());
     if (q) {
       result = result.filter(
-        s => s.fullName.toLowerCase().includes(q) || s.studentCode.toLowerCase().includes(q)
+        s =>
+          removeVietnameseAccents(s.fullName).includes(q) ||
+          s.studentCode.toLowerCase().includes(q)
       );
     }
 
@@ -635,7 +682,7 @@ export function SubjectAttendanceView({
     }
 
     return result;
-  }, [activeStudents, searchQuery, statusFilter, currentSession]);
+  }, [sortedActiveStudents, searchQuery, statusFilter, currentSession]);
 
   if (rosterError) {
     return <div role="alert" className="p-6 text-rose-700 bg-rose-50 rounded-xl">{rosterError}</div>;
@@ -1077,16 +1124,88 @@ export function SubjectAttendanceView({
             </div>
           </div>
 
-          {/* Search Box */}
-          <div className="relative max-w-sm">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Tìm theo tên học sinh hoặc mã HS..."
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm shadow-2xs font-medium"
-            />
+          {/* Search Box & Sort Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Tìm theo tên học sinh hoặc mã HS..."
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm shadow-2xs font-medium"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 mr-0.5 inline-flex items-center gap-1">
+                <ArrowUpDown className="h-3.5 w-3.5" />
+                Xếp danh sách:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (sortField === 'name') {
+                    handleSortChange('name', sortDirection === 'asc' ? 'desc' : 'asc');
+                  } else {
+                    handleSortChange('name', 'asc');
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition active:scale-95 cursor-pointer ${
+                  sortField === 'name'
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-700 dark:text-emerald-300 shadow-2xs ring-1 ring-emerald-300 dark:ring-emerald-700'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+                title="Xếp theo Họ và Tên chuẩn bảng chữ cái tiếng Việt (ưu tiên Tên chính)"
+              >
+                {sortField === 'name' && sortDirection === 'desc' ? (
+                  <ArrowUpAZ className="h-3.5 w-3.5" />
+                ) : (
+                  <ArrowDownAZ className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  Họ và tên {sortField === 'name' ? (sortDirection === 'asc' ? '(A → Z)' : '(Z → A)') : ''}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (sortField === 'code') {
+                    handleSortChange('code', sortDirection === 'asc' ? 'desc' : 'asc');
+                  } else {
+                    handleSortChange('code', 'asc');
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition active:scale-95 cursor-pointer ${
+                  sortField === 'code'
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-700 dark:text-emerald-300 shadow-2xs ring-1 ring-emerald-300 dark:ring-emerald-700'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+                title="Xếp theo Mã học sinh"
+              >
+                {sortField === 'code' && sortDirection === 'desc' ? (
+                  <ArrowUp10 className="h-3.5 w-3.5" />
+                ) : (
+                  <ArrowDown01 className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  Mã HS {sortField === 'code' ? (sortDirection === 'asc' ? '(Tăng)' : '(Giảm)') : ''}
+                </span>
+              </button>
+
+              {sortField !== 'default' && (
+                <button
+                  type="button"
+                  onClick={() => handleSortChange('default', 'asc')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition cursor-pointer"
+                  title="Trở về thứ tự gốc ban đầu"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Mặc định</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Student Attendance Table */}
@@ -1095,8 +1214,34 @@ export function SubjectAttendanceView({
               <thead className="bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10 font-bold">
                 <tr>
                   <th className="p-3 w-12 text-center">STT</th>
-                  <th className="p-3 w-28">Mã HS</th>
-                  <th className="p-3 min-w-[180px]">Họ và tên</th>
+                  <th
+                    className="p-3 w-28 cursor-pointer select-none hover:text-emerald-700 dark:hover:text-emerald-400 transition"
+                    onClick={() => handleHeaderSort('code')}
+                    title="Bấm để xếp theo Mã HS"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      Mã HS
+                      {sortField === 'code' ? (
+                        sortDirection === 'asc' ? <ArrowDown01 className="h-3.5 w-3.5 text-emerald-600" /> : <ArrowUp10 className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 text-slate-400" />
+                      )}
+                    </span>
+                  </th>
+                  <th
+                    className="p-3 min-w-[180px] cursor-pointer select-none hover:text-emerald-700 dark:hover:text-emerald-400 transition"
+                    onClick={() => handleHeaderSort('name')}
+                    title="Bấm để xếp theo Họ và tên (A → Z)"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      Họ và tên
+                      {sortField === 'name' ? (
+                        sortDirection === 'asc' ? <ArrowDownAZ className="h-3.5 w-3.5 text-emerald-600" /> : <ArrowUpAZ className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 text-slate-400" />
+                      )}
+                    </span>
+                  </th>
                   <th className="p-3 text-center min-w-[340px]">
                     Trạng thái ({currentPeriodInfo?.label || `Tiết ${selectedPeriod}`})
                   </th>
@@ -1112,8 +1257,8 @@ export function SubjectAttendanceView({
                   </tr>
                 ) : (
                   filteredStudents.map((student) => {
-                    // STT chuẩn theo danh sách đầy đủ của lớp
-                    const originalIndex = activeStudents.findIndex(s => s.id === student.id) + 1;
+                    // STT chuẩn theo danh sách đã sắp xếp của lớp
+                    const originalIndex = sortedActiveStudents.findIndex(s => s.id === student.id) + 1;
                     const rec = currentSession?.records[student.id];
                     const currentStatus: AttendanceStatus = rec?.status || 'present';
 
@@ -1235,8 +1380,34 @@ export function SubjectAttendanceView({
               <thead className="bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 font-bold">
                 <tr>
                   <th className="p-3 w-12 text-center">STT</th>
-                  <th className="p-3 w-28">Mã HS</th>
-                  <th className="p-3 min-w-[180px]">Họ và tên</th>
+                  <th
+                    className="p-3 w-28 cursor-pointer select-none hover:text-emerald-700 dark:hover:text-emerald-400 transition"
+                    onClick={() => handleHeaderSort('code')}
+                    title="Bấm để xếp theo Mã HS"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      Mã HS
+                      {sortField === 'code' ? (
+                        sortDirection === 'asc' ? <ArrowDown01 className="h-3.5 w-3.5 text-emerald-600" /> : <ArrowUp10 className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 text-slate-400" />
+                      )}
+                    </span>
+                  </th>
+                  <th
+                    className="p-3 min-w-[180px] cursor-pointer select-none hover:text-emerald-700 dark:hover:text-emerald-400 transition"
+                    onClick={() => handleHeaderSort('name')}
+                    title="Bấm để xếp theo Họ và tên (A → Z)"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      Họ và tên
+                      {sortField === 'name' ? (
+                        sortDirection === 'asc' ? <ArrowDownAZ className="h-3.5 w-3.5 text-emerald-600" /> : <ArrowUpAZ className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 text-slate-400" />
+                      )}
+                    </span>
+                  </th>
                   <th className="p-3 text-center">Tổng tiết</th>
                   <th className="p-3 text-center text-emerald-700">Có mặt</th>
                   <th className="p-3 text-center text-amber-700">Nghỉ phép</th>
@@ -1249,7 +1420,7 @@ export function SubjectAttendanceView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {activeStudents.map((student, idx) => {
+                {sortedActiveStudents.map((student, idx) => {
                   const stats = calculateStudentAttendanceStats(book, student.id);
 
                   return (
