@@ -45,6 +45,7 @@ import {
   SAMPLE_12B4_CLASS_TIMETABLE_RAW_TSV,
 } from '../lib/classTimetable';
 import { schoolWeeksFrom, defaultWeekOneStart } from '../lib/classScope';
+import { localDateString } from '../lib/logValidation';
 import { TabType } from '../types/navigation';
 
 interface HomeroomClassTimetableViewProps {
@@ -89,14 +90,14 @@ export function HomeroomClassTimetableView({ onNavigateTab }: HomeroomClassTimet
   }, [schoolYear]);
 
   const currentActualWeekNumber = useMemo(() => {
-    const todayStr = new Date().toISOString().split('T')[0];
-    const found = allSchoolWeeks.find((w) => todayStr >= w.startDate && todayStr <= w.endDate);
+    const todayStr = localDateString();
+    const configuredWeeks = classConfig.weeks && classConfig.weeks.length > 0 ? classConfig.weeks : allSchoolWeeks;
+    const found = configuredWeeks.find((w) => todayStr >= w.startDate && todayStr <= w.endDate);
     return found ? found.weekNumber : 1;
-  }, [allSchoolWeeks]);
+  }, [allSchoolWeeks, classConfig.weeks]);
 
-  const [selectedWeekNumber, setSelectedWeekNumber] = useState<number>(() => {
-    return timetable.currentWeekNumber || currentActualWeekNumber || 1;
-  });
+  // Mặc định luôn tự động mở đúng Tuần hiện tại theo ngày thực tế
+  const [selectedWeekNumber, setSelectedWeekNumber] = useState<number>(() => currentActualWeekNumber);
 
   const selectedWeekInfo = useMemo(() => {
     return allSchoolWeeks.find((w) => w.weekNumber === selectedWeekNumber) || allSchoolWeeks[0];

@@ -56,6 +56,7 @@ import {
   setWeekAsDefaultTimetable,
 } from '../lib/teacherTimetable';
 import { schoolWeeksFrom, defaultWeekOneStart } from '../lib/classScope';
+import { localDateString } from '../lib/logValidation';
 import { TabType } from '../types/navigation';
 
 interface TeacherTimetableViewProps {
@@ -143,17 +144,16 @@ export function TeacherTimetableView({ onNavigateTab }: TeacherTimetableViewProp
     }
   }, [schoolYear]);
 
-  // Xác định tuần hiện tại dựa trên ngày hôm nay
+  // Xác định tuần hiện tại dựa trên ngày hôm nay (theo giờ địa phương Việt Nam)
   const currentActualWeekNumber = useMemo(() => {
-    const todayStr = new Date().toISOString().split('T')[0];
-    const found = allSchoolWeeks.find((w) => todayStr >= w.startDate && todayStr <= w.endDate);
+    const todayStr = localDateString();
+    const configuredWeeks = classConfig.weeks && classConfig.weeks.length > 0 ? classConfig.weeks : allSchoolWeeks;
+    const found = configuredWeeks.find((w) => todayStr >= w.startDate && todayStr <= w.endDate);
     return found ? found.weekNumber : 1;
-  }, [allSchoolWeeks]);
+  }, [allSchoolWeeks, classConfig.weeks]);
 
-  // Tuần đang được chọn xem TKB (1 -> 35)
-  const [selectedWeekNumber, setSelectedWeekNumber] = useState<number>(() => {
-    return timetable.currentWeekNumber || currentActualWeekNumber || 1;
-  });
+  // Mặc định luôn tự động mở đúng Tuần hiện tại theo ngày thực tế
+  const [selectedWeekNumber, setSelectedWeekNumber] = useState<number>(() => currentActualWeekNumber);
 
   // Thông tin của tuần đang chọn
   const selectedWeekInfo = useMemo(() => {
