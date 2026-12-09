@@ -7,7 +7,8 @@ import { resolveLoginIdentifier } from '../lib/loginIdentifier';
 import { planStudentImport } from '../lib/studentImport';
 import { localDateString, validateLogNumbers } from '../lib/logValidation';
 import { logsForWeek, targetDateForMovedWeek } from '../lib/weeklyPeriod';
-import { isMonthlyBonus, monthBreakdown, weekBreakdown, sameLogEntry } from '../lib/scoreBreakdown';
+import { isMonthlyBonus, sameLogEntry } from '../lib/scoreBreakdown';
+import { computeMonthlySummary, computeSemesterSummary, computeWeeklySummary } from '../lib/conductSummaries';
 import { currentSchoolYear, rowsForClass, schoolWeeksFrom, validateSchoolYear } from '../lib/classScope';
 import { formatVietnameseDate } from '../lib/utils';
 import {
@@ -1873,256 +1874,23 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return { imported: createdLogs.length };
   };
 
-  // CALCULATION LOGIC: Weekly Summary
-  // Rule: Điểm tuần = clamp (0 - 10) của (10 - tổng điểm trừ + tổng điểm cộng)
-  const getWeeklySummary = (weekNumber: number, month?: number): StudentWeeklySummary[] => {
-    // Filter logs for this week
-    const lock = scoreLock('week', weekNumber);
-    const oldLocked = !!lock && lock.scoreVersion !== 2;
-    const weekLogs = logsForWeek(disciplineLogs, weekNumber).filter(l => oldLocked || !isMonthlyBonus(l));
-
-    // Ngừng học thì không tổng kết điểm (chỉ tổng kết cho học sinh đang theo học 'active')
-    const activeStudents = students.filter((s) => s.status === 'active');
-    return activeStudents.map((s) => {
-      const studentLogs = weekLogs.filter((l) => l.studentId === s.id);
-      let violationCount = 0;
-      let bonusCount = 0;
-      let totalDeduct = 0;
-      let totalBonus = 0;
-
-      studentLogs.forEach((log) => {
-        if (log.type === 'deduct') {
-          violationCount += log.count;
-          totalDeduct += log.totalScore;
-        } else {
-          bonusCount += log.count;
-          totalBonus += log.totalScore;
-        }
-      });
-
-      totalDeduct = Math.round(totalDeduct * 100) / 100;
-      totalBonus = Math.round(totalBonus * 100) / 100;
-
-      const achievementLogs = studentLogs.filter(
-        (l) => l.type === 'bonus' && (l.behaviorCode.startsWith('TT_') || l.behaviorDescription.includes('[Thành tích'))
-      );
-      const achievementBonus = Math.round(achievementLogs.reduce((acc, curr) => acc + curr.totalScore, 0) * 100) / 100;
-      const achievementCount = achievementLogs.length;
-      const achievements = achievementLogs.map((l) => l.behaviorDescription.replace('[Thành tích tuần] ', '').replace('[Thành tích tháng] ', ''));
-
-      const attStats = calculateAttendanceStats(studentLogs);
-      const hasAbsence = attStats.excusedAbsenceCount > 0 || attStats.unexcusedAbsenceCount > 0 || attStats.truancyCount > 0;
-
-      const rawScore = classConfig.baseScore - totalDeduct + totalBonus;
-      const finalScore = lock?.scores?.[s.id] ?? (Math.round(rawScore * 100) / 100);
-      const rank = calculateRank(finalScore, classConfig.rankThresholds);
-
-      let notes = '';
-      if (achievementCount > 0) {
-        notes = `🏆 Nhận thưởng ${achievementCount} thành tích (+${achievementBonus}đ)`;
-        if (violationCount > 0) notes += `, ${violationCount} lỗi (-${totalDeduct}đ)`;
-      } else if (violationCount > 0 && totalBonus > 0) {
-        notes = `${violationCount} lỗi (-${totalDeduct}đ), ${bonusCount} việc tốt (+${totalBonus}đ)`;
-      } else if (violationCount > 0) {
-        notes = `${violationCount} lượt vi phạm (-${totalDeduct}đ)`;
-      } else if (bonusCount > 0) {
-        notes = `${bonusCount} khen thưởng (+${totalBonus}đ)`;
-      } else {
-        notes = 'Nề nếp tốt, duy trì trọn vẹn điểm nền';
-      }
-
-      if (hasAbsence) {
-        notes = `Vắng (${formatAttendanceBadgeText(attStats)}). ` + notes;
-      }
-
-      return {
-        studentId: s.id,
-        studentCode: s.studentCode,
-        fullName: s.fullName,
-        dateOfBirth: s.dateOfBirth,
-        status: s.status,
-        violationCount,
-        bonusCount,
-        totalDeduct,
-        totalBonus,
-        excusedAbsenceCount: attStats.excusedAbsenceCount,
-        unexcusedAbsenceCount: attStats.unexcusedAbsenceCount,
-        truancyCount: attStats.truancyCount,
-        achievementBonus,
-        achievementCount,
-        achievements,
-        finalScore,
-        rank,
-        notes,
-      };
-    });
+  const summaryCtx = {
+    students,
+    disciplineLogs,
+    classConfig,
+    scoreLock,
+    isPeriodLocked,
+    legacyMonth,
   };
 
-  // CALCULATION LOGIC: Monthly Summary
-  // Monthly average of completed/finalized weeks plus month-only awards;
-  // pre-upgrade locked periods retain their legacy formula or frozen scores.
-  const getMonthlySummary = (month: number): StudentMonthlySummary[] => {
-    const monthLogs = disciplineLogs.filter((l) => l.month === month);
+  const getWeeklySummary = (weekNumber: number, _month?: number): StudentWeeklySummary[] =>
+    computeWeeklySummary(summaryCtx, weekNumber);
 
-    // Ngừng học thì không tổng kết điểm (chỉ tổng kết cho học sinh đang theo học 'active')
-    const activeStudents = students.filter((s) => s.status === 'active');
-    return activeStudents.map((s) => {
-      const studentLogs = monthLogs.filter((l) => l.studentId === s.id);
-      const weekDeductions: Record<number, number> = {};
-      let totalDeduct = 0;
-      let totalBonus = 0;
-      let violationCount = 0;
-      let bonusCount = 0;
+  const getMonthlySummary = (month: number): StudentMonthlySummary[] =>
+    computeMonthlySummary(summaryCtx, month);
 
-      studentLogs.forEach((log) => {
-        if (log.type === 'deduct') {
-          violationCount += log.count;
-          totalDeduct += log.totalScore;
-          weekDeductions[log.weekNumber] = (weekDeductions[log.weekNumber] || 0) + log.totalScore;
-        } else {
-          bonusCount += log.count;
-          totalBonus += log.totalScore;
-        }
-      });
-
-      totalDeduct = Math.round(totalDeduct * 100) / 100;
-      totalBonus = Math.round(totalBonus * 100) / 100;
-
-      const achievementLogs = studentLogs.filter(
-        (l) => l.type === 'bonus' && (l.behaviorCode.startsWith('TT_') || l.behaviorDescription.includes('[Thành tích'))
-      );
-      const monthlyAchievements = achievementLogs.filter(isMonthlyBonus);
-      const achievementBonus = Math.round(monthlyAchievements.reduce((acc, curr) => acc + curr.totalScore, 0) * 100) / 100;
-      const achievementCount = monthlyAchievements.length;
-      const achievements = monthlyAchievements.map(l => l.behaviorDescription.replace('[Thành tích tháng] ', ''));
-
-      const allStudentLogs = disciplineLogs.filter(l => l.studentId === s.id);
-      const breakdown = monthBreakdown(allStudentLogs, classConfig, month, w => isPeriodLocked('week', w), legacyMonth(month), undefined, w => {
-        const lock = scoreLock('week', w);
-        return lock?.scores?.[s.id] ?? (lock && lock.scoreVersion !== 2 ? weekBreakdown(allStudentLogs.filter(l => l.weekNumber === w), classConfig, true).score : undefined);
-      });
-      const attStats = calculateAttendanceStats(studentLogs);
-      const hasAbsence = attStats.excusedAbsenceCount > 0 || attStats.unexcusedAbsenceCount > 0 || attStats.truancyCount > 0;
-
-      const weeks = breakdown.weeks.map(w => w.score);
-      const score = breakdown.score;
-      const finalScore = scoreLock('month', month)?.scores?.[s.id] ?? scoreLock('semester', classConfig.semester1Months.includes(month) ? 1 : 2)?.monthlyScores?.[month]?.[s.id] ?? Math.round(score * 100) / 100;
-      const rank = calculateRank(finalScore, classConfig.rankThresholds);
-
-      let notes = '';
-      const xuatSacThreshold = classConfig.rankThresholds?.xuatSac ?? 12;
-      const datThreshold = classConfig.rankThresholds?.dat ?? 5;
-      if (achievementCount > 0) {
-        notes = `🏆 Nhận thưởng ${achievementCount} thành tích tháng (+${achievementBonus}đ)`;
-        if (violationCount > 0) notes += `, ${violationCount} lỗi (-${totalDeduct}đ)`;
-      } else if (violationCount === 0 && totalBonus === 0) {
-        notes = 'Ý thức nề nếp tháng gương mẫu';
-      } else if (violationCount > 2) {
-        notes = `Vi phạm lặp lại (${violationCount} lần), cần giáo viên theo dõi sát`;
-      } else if (finalScore >= xuatSacThreshold) {
-        notes = 'Đạt kết quả thi đua xuất sắc';
-      } else if (finalScore < datThreshold) {
-        notes = 'Cần liên hệ phụ huynh phối hợp rèn luyện';
-      } else {
-        notes = 'Đạt yêu cầu rèn luyện nề nếp';
-      }
-
-      if (hasAbsence) {
-        notes = `Vắng (${formatAttendanceBadgeText(attStats)}). ` + notes;
-      }
-
-      return {
-        studentId: s.id,
-        studentCode: s.studentCode,
-        fullName: s.fullName,
-        status: s.status,
-        weekDeductions,
-        monthlyBonus: breakdown.monthlyBonus,
-        weeklyBonus: Math.round((totalBonus - breakdown.monthlyBonus) * 100) / 100,
-        totalDeduct,
-        totalBonus,
-        excusedAbsenceCount: attStats.excusedAbsenceCount,
-        unexcusedAbsenceCount: attStats.unexcusedAbsenceCount,
-        truancyCount: attStats.truancyCount,
-        achievementBonus,
-        achievementCount,
-        achievements,
-        finalScore,
-        rank,
-        violationCount,
-        bonusCount,
-        notes: `${breakdown.legacy ? 'Công thức cũ' : `TB ${weeks.length} tuần ${weeks.length ? Math.round(weeks.reduce((n, v) => n + v, 0) / weeks.length * 100) / 100 : 'chưa có'} + thưởng tháng ${breakdown.monthlyBonus}đ`} → ${finalScore}đ. ${notes}`,
-      };
-    });
-  };
-
-  // CALCULATION LOGIC: Semester Summary
-  const getSemesterSummary = (semester: 1 | 2): StudentSemesterSummary[] => {
-    const targetMonths = semester === 1 ? classConfig.semester1Months : classConfig.semester2Months;
-
-    // Ngừng học thì không tổng kết điểm (chỉ tổng kết cho học sinh đang theo học 'active')
-    const activeStudents = students.filter((s) => s.status === 'active');
-    return activeStudents.map((s) => {
-      const monthlyScores: Record<number, number | null> = {};
-      let scoreSum = 0;
-      let monthsWithScoreCount = 0;
-      let totalViolations = 0;
-      let totalDeduct = 0;
-      let totalBonus = 0;
-
-      targetMonths.forEach((m) => {
-        const monthLogs = disciplineLogs.filter((l) => l.studentId === s.id && l.month === m);
-        let mDeduct = 0;
-        let mBonus = 0;
-        monthLogs.forEach((l) => {
-          if (l.type === 'deduct') {
-            mDeduct += l.totalScore;
-            totalViolations += l.count;
-          } else {
-            mBonus += l.totalScore;
-          }
-        });
-
-        totalDeduct += mDeduct;
-        totalBonus += mBonus;
-
-        // If there are records in the system for this month
-        const hasLogsInMonth = disciplineLogs.some((l) => l.month === m) || isPeriodLocked('month', m) || classConfig.weeks.some(w => w.month === m && (w.endDate < localDateString() || isPeriodLocked('week', w.weekNumber)));
-        if (hasLogsInMonth) {
-          const clamped = getMonthlySummary(m).find(row => row.studentId === s.id)!.finalScore;
-          monthlyScores[m] = clamped;
-          scoreSum += clamped;
-          monthsWithScoreCount++;
-        } else {
-          monthlyScores[m] = null;
-        }
-      });
-
-      const averageScore = scoreLock('semester', semester)?.scores?.[s.id] ?? (monthsWithScoreCount > 0 ? (Math.round((scoreSum / monthsWithScoreCount) * 100) / 100) : classConfig.baseScore);
-      
-      const semesterLogs = disciplineLogs.filter((l) => l.studentId === s.id && targetMonths.includes(l.month));
-      const attStats = calculateAttendanceStats(semesterLogs);
-      const hasAbsence = attStats.excusedAbsenceCount > 0 || attStats.unexcusedAbsenceCount > 0 || attStats.truancyCount > 0;
-
-      const finalRank = calculateRank(averageScore, classConfig.rankThresholds);
-
-      return {
-        studentId: s.id,
-        studentCode: s.studentCode,
-        fullName: s.fullName,
-        status: s.status,
-        monthlyScores,
-        averageScore,
-        finalRank,
-        totalViolations,
-        totalDeduct: Math.round(totalDeduct * 100) / 100,
-        totalBonus: Math.round(totalBonus * 100) / 100,
-        excusedAbsenceCount: attStats.excusedAbsenceCount,
-        unexcusedAbsenceCount: attStats.unexcusedAbsenceCount,
-        truancyCount: attStats.truancyCount,
-      };
-    });
-  };
+  const getSemesterSummary = (semester: 1 | 2): StudentSemesterSummary[] =>
+    computeSemesterSummary(summaryCtx, semester);
 
   // Get logs for specific student
   const getStudentLogs = (studentId: string): DisciplineLog[] => {
