@@ -2027,7 +2027,9 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
         isOpen={isZaloModalOpen}
         onClose={() => setIsZaloModalOpen(false)}
         periodType="weekly"
-        periodTitle={`Tuần ${selectedWeek} (Tháng ${selectedMonth})`}
+        periodTitle={`Tuần ${selectedWeek} (Tháng ${activeMonthForExport})`}
+        conductRows={conductRows}
+        conductPeriodHeader={conductPeriodLabel}
         periodTimeInfo={
           currentWeekInfo
             ? `Từ ${formatVietnameseDate(currentWeekInfo.startDate)} đến ${formatVietnameseDate(currentWeekInfo.endDate)}`

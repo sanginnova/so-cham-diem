@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { FamilyManagement } from './FamilyManagement';
 import {
   Search,
@@ -17,10 +17,18 @@ import {
   Lightbulb,
   Upload,
   Lock,
+  ChevronDown,
+  RotateCcw,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { DisciplineLog, BehaviorCategory, Student, BehaviorType } from '../types';
 import { targetDateForMovedWeek } from '../lib/weeklyPeriod';
+import {
+  DEFAULT_DAILY_LOG_FILTERS,
+  countActiveDailyLogFilters,
+  filterDisciplineLogs,
+  makeBehaviorFilterKey,
+} from '../lib/dailyLogFilters';
 import { ImportDisciplineLogsModal } from './ImportDisciplineLogsModal';
 import { DailyLogModalV2 } from './v2/DailyLogModalV2';
 import {
@@ -39,6 +47,158 @@ import {
   getPeriodSession,
   getPeriodBadgeInfo,
 } from '../lib/schoolPeriods';
+
+interface FilterDropdownOption {
+  value: string;
+  label: string;
+  subLabel?: string;
+  badge?: string;
+}
+
+const MultiSelectFilterDropdown: React.FC<{
+  label: string;
+  placeholder: string;
+  options: FilterDropdownOption[];
+  selectedValues: string[];
+  onChange: (next: string[]) => void;
+}> = ({ label, placeholder, options, selectedValues, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    return () => document.removeEventListener('mousedown', onMouseDown);
+  }, [open]);
+
+  const filteredOptions = useMemo(() => {
+    if (!query.trim()) return options;
+    const q = removeVietnameseAccents(query.trim());
+    return options.filter(
+      (opt) =>
+        removeVietnameseAccents(opt.label).includes(q) ||
+        (opt.subLabel && removeVietnameseAccents(opt.subLabel).includes(q)) ||
+        (opt.badge && opt.badge.toLowerCase().includes(q))
+    );
+  }, [options, query]);
+
+  const toggleValue = (val: string) => {
+    if (selectedValues.includes(val)) {
+      onChange(selectedValues.filter((v) => v !== val));
+    } else {
+      onChange([...selectedValues, val]);
+    }
+  };
+
+  const buttonSummary =
+    selectedValues.length === 0
+      ? placeholder
+      : selectedValues.length === 1
+      ? options.find((o) => o.value === selectedValues[0])?.label || 'Đã chọn 1'
+      : `Đã chọn ${selectedValues.length} mục`;
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium transition cursor-pointer ${
+          selectedValues.length > 0
+            ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300'
+            : 'bg-slate-50 dark:bg-slate-750 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100'
+        }`}
+        title={label}
+      >
+        <span className="truncate">{buttonSummary}</span>
+        <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 mt-1.5 w-72 sm:w-80 bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 z-30 p-2 space-y-2">
+          <div className="relative">
+            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Tìm ${label.toLowerCase()}...`}
+              autoFocus
+              className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <div className="flex items-center justify-between px-1 text-[11px] font-semibold">
+            <span className="text-slate-400">
+              {selectedValues.length > 0 ? `Đang chọn ${selectedValues.length}` : `${options.length} lựa chọn`}
+            </span>
+            <div className="flex items-center gap-2">
+              {selectedValues.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onChange([])}
+                  className="text-rose-600 hover:underline cursor-pointer"
+                >
+                  Bỏ chọn
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="text-blue-600 hover:underline cursor-pointer"
+              >
+                Xong
+              </button>
+            </div>
+          </div>
+
+          <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700/60">
+            {filteredOptions.length === 0 ? (
+              <div className="py-4 text-center text-xs text-slate-400">Không tìm thấy kết quả.</div>
+            ) : (
+              filteredOptions.map((opt) => {
+                const checked = selectedValues.includes(opt.value);
+                return (
+                  <label
+                    key={opt.value}
+                    className="flex items-center gap-2 px-2 py-1.5 hover:bg-blue-50/70 dark:hover:bg-slate-700/60 rounded-lg cursor-pointer text-xs"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleValue(opt.value)}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        {opt.badge && (
+                          <span className="px-1.5 py-0.2 rounded font-mono font-bold text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 shrink-0">
+                            {opt.badge}
+                          </span>
+                        )}
+                        <span className="font-medium text-slate-800 dark:text-slate-100 truncate">
+                          {opt.label}
+                        </span>
+                      </div>
+                      {opt.subLabel && (
+                        <span className="text-[10px] text-slate-400 block truncate">{opt.subLabel}</span>
+                      )}
+                    </div>
+                  </label>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 interface DailyLogViewProps {
   isModalOpen: boolean;
@@ -63,16 +223,20 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
     deleteDisciplineLog,
   } = useApp();
 
-  // Search & Filters
+  // Search & Multi-Criteria Filters
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMonth, setFilterMonth] = useState<number | 'all'>('all');
   const [filterWeek, setFilterWeek] = useState<number | 'all'>('all');
+  const [filterDate, setFilterDate] = useState<string>('');
+  const [filterWeekday, setFilterWeekday] = useState<number | 'all'>('all');
   const [filterSession, setFilterSession] = useState<'all' | 'morning' | 'afternoon'>('all');
   const [filterType, setFilterType] = useState<'all' | BehaviorType>('all');
-  const [filterStudentId, setFilterStudentId] = useState<string>('all');
+  const [filterStudentIds, setFilterStudentIds] = useState<string[]>([]);
+  const [filterBehaviorKeys, setFilterBehaviorKeys] = useState<string[]>([]);
+  const [filterReporter, setFilterReporter] = useState<string>('all');
 
   // Sorting
-  const [sortField, setSortField] = useState<'date' | 'studentName' | 'totalScore'>('date');
+  const [sortField, setSortField] = useState<'date' | 'studentName' | 'behaviorCode' | 'totalScore'>('date');
   const [sortAsc, setSortAsc] = useState<boolean>(false);
 
   // Modals state
@@ -83,49 +247,133 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
   const [toastNotice, setToastNotice] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
 
+  // Distinct dropdown options for multi-criteria filtering
+  const studentFilterOptions = useMemo<FilterDropdownOption[]>(() => {
+    const map = new Map<string, { fullName: string; studentCode: string; count: number }>();
+    students.forEach((s) => {
+      map.set(s.id, { fullName: s.fullName, studentCode: s.studentCode, count: 0 });
+    });
+    disciplineLogs.forEach((l) => {
+      const existing = map.get(l.studentId);
+      if (existing) {
+        existing.count++;
+      } else {
+        map.set(l.studentId, { fullName: l.studentName, studentCode: l.studentCode, count: 1 });
+      }
+    });
+    return Array.from(map.entries())
+      .sort(([, a], [, b]) => compareVietnameseNames(a, b, 'asc'))
+      .map(([id, info]) => ({
+        value: id,
+        label: info.fullName,
+        subLabel: `${info.studentCode} • ${info.count} bản ghi`,
+      }));
+  }, [students, disciplineLogs]);
+
+  const behaviorFilterOptions = useMemo<FilterDropdownOption[]>(() => {
+    const map = new Map<string, { code: string; desc: string; type: BehaviorType; count: number }>();
+    disciplineLogs.forEach((l) => {
+      const key = makeBehaviorFilterKey(l);
+      const existing = map.get(key);
+      if (existing) {
+        existing.count++;
+      } else {
+        map.set(key, {
+          code: l.behaviorCode,
+          desc: l.behaviorDescription,
+          type: l.type,
+          count: 1,
+        });
+      }
+    });
+    return Array.from(map.entries())
+      .sort(([, a], [, b]) => b.count - a.count || a.code.localeCompare(b.code))
+      .map(([key, info]) => ({
+        value: key,
+        badge: info.code,
+        label: info.desc,
+        subLabel: `${info.type === 'deduct' ? 'Điểm trừ' : 'Điểm cộng'} • ${info.count} lượt`,
+      }));
+  }, [disciplineLogs]);
+
+  const reporterOptions = useMemo(() => {
+    const set = new Set<string>();
+    disciplineLogs.forEach((l) => {
+      const rep = (l.reporter || classConfig.homeroomTeacher || '').trim();
+      if (rep) set.add(rep);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
+  }, [disciplineLogs, classConfig.homeroomTeacher]);
+
+  const activeFilterCriteria = useMemo(
+    () => ({
+      searchTerm,
+      month: filterMonth,
+      week: filterWeek,
+      date: filterDate,
+      weekday: filterWeekday,
+      session: filterSession,
+      type: filterType,
+      studentIds: filterStudentIds,
+      behaviorKeys: filterBehaviorKeys,
+      reporter: filterReporter,
+    }),
+    [
+      searchTerm,
+      filterMonth,
+      filterWeek,
+      filterDate,
+      filterWeekday,
+      filterSession,
+      filterType,
+      filterStudentIds,
+      filterBehaviorKeys,
+      filterReporter,
+    ]
+  );
+
+  const activeFiltersCount = useMemo(
+    () => countActiveDailyLogFilters(activeFilterCriteria),
+    [activeFilterCriteria]
+  );
+
+  const handleResetAllFilters = () => {
+    setSearchTerm(DEFAULT_DAILY_LOG_FILTERS.searchTerm);
+    setFilterMonth(DEFAULT_DAILY_LOG_FILTERS.month);
+    setFilterWeek(DEFAULT_DAILY_LOG_FILTERS.week);
+    setFilterDate(DEFAULT_DAILY_LOG_FILTERS.date);
+    setFilterWeekday(DEFAULT_DAILY_LOG_FILTERS.weekday);
+    setFilterSession(DEFAULT_DAILY_LOG_FILTERS.session);
+    setFilterType(DEFAULT_DAILY_LOG_FILTERS.type);
+    setFilterStudentIds([]);
+    setFilterBehaviorKeys([]);
+    setFilterReporter('all');
+  };
+
   // Filtered & Sorted logs for the main table
   const filteredLogs = useMemo(() => {
-    return disciplineLogs.filter((log) => {
-      // Month filter
-      if (filterMonth !== 'all' && log.month !== filterMonth) return false;
-      // Week filter
-      if (filterWeek !== 'all' && log.weekNumber !== filterWeek) return false;
-      // Type filter
-      if (filterType !== 'all' && log.type !== filterType) return false;
-      // Student filter
-      if (filterStudentId !== 'all' && log.studentId !== filterStudentId) return false;
-
-      // Session filter (Sáng 5 tiết / Chiều 5 tiết)
-      if (filterSession !== 'all') {
-        const session = getPeriodSession(log.periodOrTime);
-        if (session !== filterSession) return false;
-      }
-
-      // Text search
-      if (searchTerm) {
-        const q = removeVietnameseAccents(searchTerm);
-        const matchName = removeVietnameseAccents(log.studentName).includes(q);
-        const matchCode = log.studentCode.toLowerCase().includes(q);
-        const matchBehavior = removeVietnameseAccents(log.behaviorDescription).includes(q);
-        const matchCatCode = log.behaviorCode.toLowerCase().includes(q);
-        const matchReporter = log.reporter ? removeVietnameseAccents(log.reporter).includes(q) : false;
-        if (!matchName && !matchCode && !matchBehavior && !matchCatCode && !matchReporter) return false;
-      }
-      return true;
-    }).sort((a, b) => {
+    return filterDisciplineLogs(disciplineLogs, activeFilterCriteria, classConfig.homeroomTeacher).sort((a, b) => {
       if (sortField === 'date') {
-        const diff = new Date(b.date).getTime() - new Date(a.date).getTime();
+        const diff = b.date.localeCompare(a.date);
         return sortAsc ? -diff : diff;
       }
       if (sortField === 'studentName') {
-        return sortAsc ? a.studentName.localeCompare(b.studentName) : b.studentName.localeCompare(a.studentName);
+        return compareVietnameseNames(
+          { fullName: a.studentName },
+          { fullName: b.studentName },
+          sortAsc ? 'asc' : 'desc'
+        );
+      }
+      if (sortField === 'behaviorCode') {
+        const cmp = a.behaviorCode.localeCompare(b.behaviorCode) || a.behaviorDescription.localeCompare(b.behaviorDescription, 'vi');
+        return sortAsc ? cmp : -cmp;
       }
       if (sortField === 'totalScore') {
         return sortAsc ? a.totalScore - b.totalScore : b.totalScore - a.totalScore;
       }
       return 0;
     });
-  }, [disciplineLogs, filterMonth, filterWeek, filterType, filterStudentId, searchTerm, sortField, sortAsc]);
+  }, [disciplineLogs, activeFilterCriteria, classConfig.homeroomTeacher, sortField, sortAsc]);
 
   // Export to Excel
   const handleExportExcel = () => {
@@ -221,13 +469,14 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-700/70">
+        {/* Row 1: Tìm kiếm + Thời gian (Tháng, Tuần, Thứ, Ngày cụ thể) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-700/70">
           {/* Search Input */}
           <div className="relative lg:col-span-2">
             <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
             <input
               type="text"
-              placeholder="Tìm theo tên học sinh, mã HS, lỗi vi phạm, người ghi nhận..."
+              placeholder="Tìm tên HS, mã HS, lỗi vi phạm, người ghi..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -240,6 +489,7 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
               value={filterMonth}
               onChange={(e) => setFilterMonth(e.target.value === 'all' ? 'all' : Number(e.target.value))}
               className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              title="Lọc theo Tháng"
             >
               <option value="all">Tất cả các tháng</option>
               {classConfig.months.map((m) => (
@@ -256,6 +506,7 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
               value={filterWeek}
               onChange={(e) => setFilterWeek(e.target.value === 'all' ? 'all' : Number(e.target.value))}
               className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              title="Lọc theo Tuần"
             >
               <option value="all">Tất cả các tuần</option>
               {classConfig.weeks.map((w) => (
@@ -266,12 +517,69 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
             </select>
           </div>
 
+          {/* Weekday Filter */}
+          <div>
+            <select
+              value={filterWeekday}
+              onChange={(e) => setFilterWeekday(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              title="Lọc theo Thứ trong tuần"
+            >
+              <option value="all">Tất cả các thứ</option>
+              <option value={1}>Thứ 2</option>
+              <option value={2}>Thứ 3</option>
+              <option value={3}>Thứ 4</option>
+              <option value={4}>Thứ 5</option>
+              <option value={5}>Thứ 6</option>
+              <option value={6}>Thứ 7</option>
+            </select>
+          </div>
+
+          {/* Specific Date Filter */}
+          <div className="relative">
+            <input
+              type="date"
+              value={filterDate}
+              onChange={(e) => setFilterDate(e.target.value)}
+              className={`w-full px-2.5 py-2 border rounded-xl text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                filterDate
+                  ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300'
+                  : 'bg-slate-50 dark:bg-slate-750 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+              }`}
+              title="Lọc theo ngày cụ thể"
+            />
+          </div>
+        </div>
+
+        {/* Row 2: Học sinh (chọn nhiều), Mã & Hành vi (chọn nhiều), Buổi, Loại, Người ghi nhận */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 items-center">
+          <div>
+            <MultiSelectFilterDropdown
+              label="Học sinh"
+              placeholder="Tất cả học sinh"
+              options={studentFilterOptions}
+              selectedValues={filterStudentIds}
+              onChange={setFilterStudentIds}
+            />
+          </div>
+
+          <div className="lg:col-span-2">
+            <MultiSelectFilterDropdown
+              label="Mã & Hành vi"
+              placeholder="Tất cả mã & hành vi"
+              options={behaviorFilterOptions}
+              selectedValues={filterBehaviorKeys}
+              onChange={setFilterBehaviorKeys}
+            />
+          </div>
+
           {/* Session Filter (Sáng 5 tiết • Chiều 5 tiết) */}
           <div>
             <select
               value={filterSession}
               onChange={(e) => setFilterSession(e.target.value as any)}
               className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              title="Lọc theo Buổi học"
             >
               <option value="all">Cả 2 buổi (Sáng & Chiều)</option>
               <option value="morning">☀️ Buổi Sáng (5 tiết)</option>
@@ -285,13 +593,149 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
               value={filterType}
               onChange={(e) => setFilterType(e.target.value as any)}
               className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              title="Lọc theo Loại điểm"
             >
               <option value="all">Tất cả loại hành vi</option>
               <option value="deduct">Chỉ vi phạm (Điểm trừ)</option>
               <option value="bonus">Chỉ khen thưởng (Điểm cộng)</option>
             </select>
           </div>
+
+          {/* Reporter Filter + Reset */}
+          <div className="flex items-center gap-1.5">
+            <select
+              value={filterReporter}
+              onChange={(e) => setFilterReporter(e.target.value)}
+              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              title="Lọc theo Người ghi nhận"
+            >
+              <option value="all">Tất cả người ghi</option>
+              {reporterOptions.map((rep) => (
+                <option key={rep} value={rep}>
+                  {rep}
+                </option>
+              ))}
+            </select>
+
+            {activeFiltersCount > 0 && (
+              <button
+                type="button"
+                onClick={handleResetAllFilters}
+                className="shrink-0 p-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition cursor-pointer"
+                title={`Xóa tất cả ${activeFiltersCount} bộ lọc đang bật`}
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* Active Filter Summary Chips */}
+        {activeFiltersCount > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
+            <span className="font-semibold text-slate-500 inline-flex items-center gap-1 mr-1">
+              <Filter className="h-3 w-3 text-blue-600" />
+              Đang lọc ({activeFiltersCount}):
+            </span>
+            {filterMonth !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setFilterMonth('all')}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-semibold hover:bg-blue-100 cursor-pointer"
+              >
+                Tháng {filterMonth} <X className="h-3 w-3" />
+              </button>
+            )}
+            {filterWeek !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setFilterWeek('all')}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-semibold hover:bg-blue-100 cursor-pointer"
+              >
+                Tuần {filterWeek} <X className="h-3 w-3" />
+              </button>
+            )}
+            {filterWeekday !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setFilterWeekday('all')}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-semibold hover:bg-blue-100 cursor-pointer"
+              >
+                Thứ {filterWeekday + 1} <X className="h-3 w-3" />
+              </button>
+            )}
+            {filterDate && (
+              <button
+                type="button"
+                onClick={() => setFilterDate('')}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-semibold hover:bg-blue-100 cursor-pointer"
+              >
+                Ngày {formatVietnameseDate(filterDate)} <X className="h-3 w-3" />
+              </button>
+            )}
+            {filterStudentIds.map((stId) => {
+              const name = studentFilterOptions.find((o) => o.value === stId)?.label || stId;
+              return (
+                <button
+                  key={stId}
+                  type="button"
+                  onClick={() => setFilterStudentIds((prev) => prev.filter((id) => id !== stId))}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold hover:bg-indigo-100 cursor-pointer"
+                >
+                  HS: {name} <X className="h-3 w-3" />
+                </button>
+              );
+            })}
+            {filterBehaviorKeys.map((bKey) => {
+              const opt = behaviorFilterOptions.find((o) => o.value === bKey);
+              const label = opt ? `${opt.badge} ${opt.label}` : bKey;
+              return (
+                <button
+                  key={bKey}
+                  type="button"
+                  onClick={() => setFilterBehaviorKeys((prev) => prev.filter((k) => k !== bKey))}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold hover:bg-amber-100 cursor-pointer"
+                >
+                  {label} <X className="h-3 w-3" />
+                </button>
+              );
+            })}
+            {filterSession !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setFilterSession('all')}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold hover:bg-emerald-100 cursor-pointer"
+              >
+                {filterSession === 'morning' ? 'Buổi Sáng' : 'Buổi Chiều'} <X className="h-3 w-3" />
+              </button>
+            )}
+            {filterType !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setFilterType('all')}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold hover:bg-rose-100 cursor-pointer"
+              >
+                {filterType === 'deduct' ? 'Chỉ vi phạm' : 'Chỉ khen thưởng'} <X className="h-3 w-3" />
+              </button>
+            )}
+            {filterReporter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setFilterReporter('all')}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 font-semibold hover:bg-slate-200 cursor-pointer"
+              >
+                Người ghi: {filterReporter} <X className="h-3 w-3" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleResetAllFilters}
+              className="text-rose-600 hover:underline font-bold ml-1 cursor-pointer"
+            >
+              Xóa tất cả
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Main Logs Table */}
@@ -319,7 +763,18 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
                 >
                   Học sinh
                 </th>
-                <th className="py-3 px-3">Mã & Hành vi</th>
+                <th
+                  className="py-3 px-3 cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700"
+                  onClick={() => {
+                    if (sortField === 'behaviorCode') setSortAsc(!sortAsc);
+                    else {
+                      setSortField('behaviorCode');
+                      setSortAsc(true);
+                    }
+                  }}
+                >
+                  Mã & Hành vi
+                </th>
                 <th className="py-3 px-3 text-center">Loại</th>
                 <th className="py-3 px-3 text-right">Điểm x Lần</th>
                 <th

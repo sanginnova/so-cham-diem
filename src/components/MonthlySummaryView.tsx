@@ -1890,6 +1890,8 @@ export const MonthlySummaryView: React.FC<MonthlySummaryViewProps> = ({
         onClose={() => setIsZaloModalOpen(false)}
         periodType="monthly"
         periodTitle={`Tháng ${selectedMonth}`}
+        conductRows={conductRows}
+        conductPeriodHeader={`Tháng ${selectedMonth}`}
         periodTimeInfo={`Năm học ${classConfig.schoolYear} • Gồm ${monthWeeks.length} tuần học (Tuần ${monthWeeks.map((w) => w.weekNumber).join(', ')})`}
         className={classConfig.className}
         schoolYear={classConfig.schoolYear}

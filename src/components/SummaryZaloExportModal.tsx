@@ -21,10 +21,12 @@ import {
   Palette,
   MousePointerClick,
   RefreshCw,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { toBlob, toPng } from 'html-to-image';
 import { formatVietnameseDate, formatVietnameseNumber } from '../lib/utils';
 import { RankLevel } from '../types';
+import type { ConductSheetRow } from './ConductSheetTable';
 import {
   copyBlobToClipboard,
   downloadBlob,
@@ -72,6 +74,8 @@ export interface SummaryZaloExportModalProps {
   };
   students: ZaloExportStudentRow[];
   semesterMonths?: number[];
+  conductRows?: ConductSheetRow[];
+  conductPeriodHeader?: string;
 }
 
 export const SummaryZaloExportModal: React.FC<SummaryZaloExportModalProps> = ({
@@ -86,11 +90,13 @@ export const SummaryZaloExportModal: React.FC<SummaryZaloExportModalProps> = ({
   stats,
   students,
   semesterMonths,
+  conductRows,
+  conductPeriodHeader,
 }) => {
   const exportCardRef = useRef<HTMLDivElement>(null);
 
-  // Layout mode: 'two-column' (recommended for Zalo mobile), 'single-column' (full detail), 'honors' (top only)
-  const [layoutMode, setLayoutMode] = useState<'two-column' | 'single-column' | 'honors'>('two-column');
+  // Layout mode: 'two-column' (recommended for Zalo mobile), 'single-column' (full detail), 'honors' (top only), 'conduct-5col' (Sổ rèn luyện mẫu 5 cột)
+  const [layoutMode, setLayoutMode] = useState<'two-column' | 'single-column' | 'honors' | 'conduct-5col'>('two-column');
   const [themeColor, setThemeColor] = useState<'blue' | 'emerald' | 'amber'>('blue');
   const [showScoreDetails, setShowScoreDetails] = useState<boolean>(true);
   const [showStatsCard, setShowStatsCard] = useState<boolean>(true);
@@ -140,7 +146,27 @@ export const SummaryZaloExportModal: React.FC<SummaryZaloExportModalProps> = ({
 
       return () => clearTimeout(timer);
     }
-  }, [isOpen, defaultTeacherNote, layoutMode, themeColor, showScoreDetails, showStatsCard, includeTeacherNote]);
+  }, [isOpen, defaultTeacherNote, layoutMode, themeColor, showScoreDetails, showStatsCard, includeTeacherNote, conductRows, conductPeriodHeader]);
+
+  // Chuẩn hóa danh sách dòng Sổ rèn luyện 5 cột (ưu tiên conductRows truyền từ tuần/tháng)
+  const effectiveConductRows: ConductSheetRow[] = useMemo(() => {
+    if (conductRows && conductRows.length > 0) return conductRows;
+    return students.map((st, idx) => ({
+      stt: idx + 1,
+      studentId: st.studentCode || String(idx + 1),
+      studentCode: st.studentCode,
+      fullName: st.fullName,
+      finalScore: st.finalScore,
+      violationsLines:
+        st.totalDeduct && st.totalDeduct > 0
+          ? [`Tổng điểm trừ: -${formatVietnameseNumber(st.totalDeduct)}đ (${st.violationCount || 1} lỗi)`]
+          : [],
+      bonusesList: [
+        ...(st.totalBonus && st.totalBonus > 0 ? [`+${formatVietnameseNumber(st.totalBonus)}đ cộng/thưởng`] : []),
+        ...(st.achievements || []),
+      ],
+    }));
+  }, [conductRows, students]);
 
   // Clean up URL object on unmount
   useEffect(() => {
@@ -468,6 +494,23 @@ export const SummaryZaloExportModal: React.FC<SummaryZaloExportModalProps> = ({
               >
                 <Trophy className="h-3.5 w-3.5 text-amber-500" />
                 <span>Bảng Vinh Danh ({stats.excellentCount + stats.goodCount})</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setLayoutMode('conduct-5col');
+                  setRenderedBlob(null);
+                  setRenderedImageUrl(null);
+                }}
+                className={`px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 cursor-pointer ${
+                  layoutMode === 'conduct-5col'
+                    ? 'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 font-bold shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                }`}
+                title="Ảnh chụp Sổ điểm rèn luyện mẫu 5 cột (TT, Họ tên, Điểm đỏ, Lỗi vi phạm, Cộng điểm)"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-rose-600" />
+                <span>Sổ rèn luyện (5 cột)</span>
               </button>
             </div>
 
@@ -815,16 +858,123 @@ export const SummaryZaloExportModal: React.FC<SummaryZaloExportModalProps> = ({
           <div
             ref={exportCardRef}
             className={`w-full ${
-              layoutMode === 'two-column' ? 'max-w-[1020px]' : 'max-w-[860px]'
+              layoutMode === 'two-column' ? 'max-w-[1020px]' : layoutMode === 'conduct-5col' ? 'max-w-[960px]' : 'max-w-[860px]'
             } bg-white text-slate-900 p-6 sm:p-8 rounded-2xl shadow-xl border border-slate-200 font-sans ${
               activeTab === 'result' ? 'hidden' : 'block'
             }`}
             style={{
-              minWidth: layoutMode === 'two-column' ? '860px' : '720px',
+              minWidth: layoutMode === 'two-column' ? '860px' : layoutMode === 'conduct-5col' ? '820px' : '720px',
               fontFamily:
-                'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+                layoutMode === 'conduct-5col'
+                  ? '"Times New Roman", Times, Georgia, serif'
+                  : 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
             }}
           >
+            {layoutMode === 'conduct-5col' ? (
+              /* SỔ RÈN LUYỆN MẪU 5 CỘT CHÍNH THỨC */
+              <div className="text-black">
+                <div className="text-center mb-3">
+                  <h2 className="text-xl font-bold uppercase tracking-wide text-black">
+                    KẾT QUẢ RÈN LUYỆN LỚP {className}
+                  </h2>
+                  <p className="text-xs font-semibold italic text-slate-700 mt-0.5">
+                    Năm học: {schoolYear} &nbsp;|&nbsp; GVCN: {homeroomTeacher || 'Nguyễn Văn Sang'}
+                    {periodTimeInfo ? ` &nbsp;|&nbsp; ${periodTimeInfo}` : ''}
+                  </p>
+                </div>
+
+                <table className="w-full border-collapse text-xs mb-4" style={{ border: '1px solid #000' }}>
+                  <thead>
+                    <tr>
+                      <th
+                        rowSpan={2}
+                        className="py-2 px-1.5 text-center font-bold bg-slate-100"
+                        style={{ border: '1px solid #000', width: '40px' }}
+                      >
+                        STT
+                      </th>
+                      <th
+                        rowSpan={2}
+                        className="py-2 px-2.5 text-center font-bold bg-slate-100"
+                        style={{ border: '1px solid #000', minWidth: '180px' }}
+                      >
+                        Họ và tên
+                      </th>
+                      <th
+                        colSpan={3}
+                        className="py-1.5 px-2 text-center font-bold bg-yellow-300 text-red-700 text-sm"
+                        style={{ border: '1px solid #000' }}
+                      >
+                        {conductPeriodHeader || periodTitle}
+                      </th>
+                    </tr>
+                    <tr className="bg-slate-100 font-bold text-center">
+                      <th className="py-1.5 px-2" style={{ border: '1px solid #000', width: '95px' }}>
+                        Điểm rèn luyện
+                      </th>
+                      <th className="py-1.5 px-2.5" style={{ border: '1px solid #000', minWidth: '210px' }}>
+                        Lỗi vi phạm
+                      </th>
+                      <th className="py-1.5 px-2.5" style={{ border: '1px solid #000', minWidth: '210px' }}>
+                        Điểm cộng
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {effectiveConductRows.map((r, idx) => (
+                      <tr key={r.studentId + idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/40'}>
+                        <td className="py-1.5 px-1.5 text-center" style={{ border: '1px solid #000' }}>
+                          {idx + 1}
+                        </td>
+                        <td className="py-1.5 px-2.5 font-semibold whitespace-nowrap" style={{ border: '1px solid #000' }}>
+                          {r.fullName}
+                        </td>
+                        <td
+                          className="py-1.5 px-2 text-center font-bold text-sm"
+                          style={{ border: '1px solid #000', color: '#dc2626' }}
+                        >
+                          {formatVietnameseNumber(r.finalScore)}
+                        </td>
+                        <td className="py-1.5 px-2.5 leading-snug align-middle" style={{ border: '1px solid #000' }}>
+                          {r.violationsLines.length > 0 ? (
+                            <div className="space-y-0.5">
+                              {r.violationsLines.map((line, i) => (
+                                <div key={i}>{line}</div>
+                              ))}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="py-1.5 px-2.5 leading-snug align-middle" style={{ border: '1px solid #000' }}>
+                          {r.bonusesList.length > 0 ? r.bonusesList.join('; ') : ''}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                {showStatsCard && (
+                  <div className="text-[11px] text-slate-700 mb-3 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-slate-50 border border-slate-300 rounded">
+                    <span>
+                      Sĩ số: <strong>{stats.totalStudents}</strong> | ĐTB: <strong>{formatVietnameseNumber(stats.avgScore)}</strong>
+                    </span>
+                    <span>
+                      Xuất sắc: <strong>{stats.excellentCount}</strong> • Tốt: <strong>{stats.goodCount}</strong> • Khá: <strong>{stats.fairCount}</strong> • Đạt: <strong>{stats.mediumCount}</strong> • KĐ: <strong>{stats.weakCount}</strong>
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex items-end justify-between pt-2 text-xs text-slate-700">
+                  <div className="text-[11px] italic text-slate-500">
+                    Xuất từ Hệ thống Sổ Chấm Điểm • Lớp {className}
+                  </div>
+                  <div className="text-center min-w-[180px]">
+                    <p className="font-bold uppercase">GIÁO VIÊN CHỦ NHIỆM</p>
+                    <p className="font-bold text-slate-900 mt-6">{homeroomTeacher || 'Nguyễn Văn Sang'}</p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
               {/* TOP HEADER */}
               <div className={`flex items-start justify-between pb-4 border-b-2 ${themeClasses.borderMain}`}>
                 <div className="flex items-center gap-3">
@@ -1139,6 +1289,8 @@ export const SummaryZaloExportModal: React.FC<SummaryZaloExportModalProps> = ({
                   <p className="font-bold text-slate-900 text-xs">{homeroomTeacher || 'GVCN'}</p>
                 </div>
               </div>
+              </>
+            )}
             </div>
         </div>
 
