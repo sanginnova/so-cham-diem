@@ -3,7 +3,8 @@ import { useApp } from '../context/AppContext';
 import type { DisciplineLog, BehaviorType, BehaviorCategory } from '../types';
 import { formatVietnameseDate, formatVietnameseNumber, compareVietnameseNames } from '../lib/utils';
 import { getBehaviorSuggestions } from '../lib/behaviorSuggestions';
-import { targetDateForMovedWeek } from '../lib/weeklyPeriod';
+import { targetDateForMovedWeek, weekQuickDays } from '../lib/weeklyPeriod';
+import { localDateString } from '../lib/logValidation';
 import {
   MORNING_PERIODS,
   AFTERNOON_PERIODS,
@@ -70,11 +71,14 @@ export function StudentPointEditor({
   const [newScore, setNewScore] = useState<number>(1);
   const [newCount, setNewCount] = useState<number>(1);
   const [newDate, setNewDate] = useState(() => {
+    const today = localDateString();
     if (weekNumber) {
       const w = classConfig.weeks.find((item) => item.weekNumber === weekNumber);
-      return w?.startDate || new Date().toISOString().slice(0, 10);
+      if (w) {
+        return today >= w.startDate && today <= w.endDate ? today : w.startDate;
+      }
     }
-    return new Date().toISOString().slice(0, 10);
+    return today;
   });
   const [newPeriodOrTime, setNewPeriodOrTime] = useState('');
   const [newNote, setNewNote] = useState('');
@@ -732,6 +736,27 @@ export function StudentPointEditor({
                     onChange={(e) => setNewDate(e.target.value)}
                     className="w-full px-3 py-2 bg-white dark:bg-slate-750 border border-slate-300 dark:border-slate-600 rounded-xl font-medium"
                   />
+                  <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                    {weekQuickDays(
+                      weekNumber ? classConfig.weeks.find((w) => w.weekNumber === weekNumber) : null,
+                      newDate,
+                      5
+                    ).map((d) => (
+                      <button
+                        key={d.date}
+                        type="button"
+                        onClick={() => setNewDate(d.date)}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                          newDate === d.date
+                            ? 'bg-blue-600 text-white shadow-xs'
+                            : 'bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-blue-950/50'
+                        }`}
+                        title={`${d.label} (${formatVietnameseDate(d.date)})`}
+                      >
+                        {d.shortLabel}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 

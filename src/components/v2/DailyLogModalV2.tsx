@@ -23,6 +23,7 @@ import { useApp } from '../../context/AppContext';
 import { BehaviorCategory, Student, BehaviorType } from '../../types';
 import { formatVietnameseDate, removeVietnameseAccents } from '../../lib/utils';
 import { localDateString } from '../../lib/logValidation';
+import { targetDateForMovedWeek, weekQuickDays } from '../../lib/weeklyPeriod';
 import { getBehaviorSuggestions } from '../../lib/behaviorSuggestions';
 import { sameLogEntry } from '../../lib/scoreBreakdown';
 import { matchStudentsFromBulkText } from '../../lib/bulkStudentMatcher';
@@ -85,13 +86,9 @@ export const DailyLogModalV2: React.FC<DailyLogModalV2Props> = ({
   );
   const [selectedWeek, setSelectedWeek] = useState<number>(() => {
     if (initialWeek !== undefined) return initialWeek;
-    const today = new Date().getTime();
-    for (const w of classConfig.weeks) {
-      const s = new Date(w.startDate).getTime();
-      const e = new Date(w.endDate).getTime() + 86400000;
-      if (today >= s && today <= e) return w.weekNumber;
-    }
-    return 1;
+    const today = localDateString();
+    const matched = classConfig.weeks.find((w) => w.startDate <= today && today <= w.endDate);
+    return matched?.weekNumber ?? 1;
   });
   const [lessonPeriod, setLessonPeriod] = useState<string>('Tiết 1');
   const [reporter, setReporter] = useState<string>(() => {
@@ -143,7 +140,8 @@ export const DailyLogModalV2: React.FC<DailyLogModalV2Props> = ({
       setSelectedWeek(initialWeek);
       const w = classConfig.weeks.find((item) => item.weekNumber === initialWeek);
       if (w) {
-        setEventDate(w.startDate);
+        const today = localDateString();
+        setEventDate(today >= w.startDate && today <= w.endDate ? today : w.startDate);
       }
     } else {
       const week = classConfig.weeks.find((item) => item.startDate <= eventDate && eventDate <= item.endDate);
@@ -173,6 +171,18 @@ export const DailyLogModalV2: React.FC<DailyLogModalV2Props> = ({
 
   // Check period lock
   const isLocked = isPeriodLocked('week', selectedWeek);
+
+  const activeWeekObj = useMemo(
+    () => classConfig.weeks.find((w) => w.weekNumber === selectedWeek) || null,
+    [classConfig.weeks, selectedWeek]
+  );
+
+  const quickWeekdays = useMemo(
+    () => weekQuickDays(activeWeekObj, eventDate, 5),
+    [activeWeekObj, eventDate]
+  );
+
+  const todayStr = localDateString();
 
   // Filter students based on search (chỉ áp dụng học sinh đang học)
   const filteredStudents = useMemo(() => {
@@ -816,8 +826,12 @@ export const DailyLogModalV2: React.FC<DailyLogModalV2Props> = ({
                   setSelectedWeek(newWeek);
                   const targetWeek = classConfig.weeks.find((w) => w.weekNumber === newWeek);
                   if (targetWeek) {
-                    // Tự động chuyển đến ngày đầu tiên của tuần (Thứ Hai)
-                    setEventDate(targetWeek.startDate);
+                    const today = localDateString();
+                    if (today >= targetWeek.startDate && today <= targetWeek.endDate) {
+                      setEventDate(today);
+                    } else {
+                      setEventDate(targetDateForMovedWeek(eventDate, targetWeek));
+                    }
                   }
                 }}
                 className="w-full px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium text-xs truncate"
@@ -871,48 +885,107 @@ export const DailyLogModalV2: React.FC<DailyLogModalV2Props> = ({
             </div>
           </div>
 
-          {/* Quick Period Selector Chips (Sáng: T1-T5 • Chiều: T6-T10) */}
-          <div className="flex flex-wrap items-center justify-between gap-1.5 p-2 bg-slate-100/70 dark:bg-slate-800/50 rounded-xl text-[11px]">
-            <div className="flex items-center gap-1 overflow-x-auto">
-              <span className="font-bold text-amber-600 dark:text-amber-400 shrink-0 mr-1 flex items-center gap-0.5">
-                ☀️ Sáng:
-              </span>
-              {MORNING_PERIODS.slice(0, 5).map((p) => (
+          {/* Quick Weekday & Period Selector Chips */}
+          <div className="p-2 bg-slate-100/70 dark:bg-slate-800/50 rounded-xl text-[11px] space-y-1.5">
+            {/* Quick Weekday Selector: Th2 .. Th6 */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-slate-200/70 dark:border-slate-700/60">
+              <div className="flex items-center gap-1 overflow-x-auto">
+                <span className="font-bold text-blue-600 dark:text-blue-400 shrink-0 mr-1 flex items-center gap-1">
+                  <Calendar className="h-3.5 w-3.5" />
+                  Thứ:
+                </span>
+                {quickWeekdays.map((d) => {
+                  const isSelected = eventDate === d.date;
+                  const isToday = d.date === todayStr;
+                  return (
+                    <button
+                      key={d.date}
+                      type="button"
+                      onClick={() => {
+                        setEventDate(d.date);
+                        const matchingWeek = classConfig.weeks.find(
+                          (item) => item.startDate <= d.date && d.date <= item.endDate
+                        );
+                        if (matchingWeek) setSelectedWeek(matchingWeek.weekNumber);
+                      }}
+                      className={`px-2 py-0.5 rounded-md font-semibold transition flex items-center gap-1 shrink-0 cursor-pointer ${
+                        isSelected
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : isToday
+                          ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100'
+                          : 'bg-white dark:bg-slate-700 hover:bg-blue-100 dark:hover:bg-blue-950/50 text-slate-700 dark:text-slate-300'
+                      }`}
+                      title={`${d.label} (${formatVietnameseDate(d.date)})${isToday ? ' — Hôm nay' : ''}`}
+                    >
+                      <span>{d.shortLabel}</span>
+                      <span className={`text-[10px] ${isSelected ? 'text-blue-100' : 'text-slate-400 dark:text-slate-400'}`}>
+                        {d.dateShort}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {eventDate !== todayStr && (
                 <button
-                  key={p.value}
                   type="button"
-                  onClick={() => setLessonPeriod(p.value)}
-                  className={`px-2 py-0.5 rounded-md font-semibold transition ${
-                    lessonPeriod === p.value
-                      ? 'bg-amber-500 text-white shadow-xs'
-                      : 'bg-white dark:bg-slate-700 hover:bg-amber-100 dark:hover:bg-amber-950/50 text-slate-700 dark:text-slate-300'
-                  }`}
-                  title={p.label}
+                  onClick={() => {
+                    const today = localDateString();
+                    setEventDate(today);
+                    const w = classConfig.weeks.find((item) => item.startDate <= today && today <= item.endDate);
+                    if (w) setSelectedWeek(w.weekNumber);
+                  }}
+                  className="px-2 py-0.5 rounded-md font-bold bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] transition shrink-0 cursor-pointer"
+                  title="Chuyển nhanh về ngày hôm nay"
                 >
-                  {p.shortLabel}
+                  Hôm nay
                 </button>
-              ))}
+              )}
             </div>
 
-            <div className="flex items-center gap-1 overflow-x-auto">
-              <span className="font-bold text-sky-600 dark:text-sky-400 shrink-0 mr-1 flex items-center gap-0.5">
-                🌤️ Chiều:
-              </span>
-              {AFTERNOON_PERIODS.slice(0, 5).map((p) => (
-                <button
-                  key={p.value}
-                  type="button"
-                  onClick={() => setLessonPeriod(p.value)}
-                  className={`px-2 py-0.5 rounded-md font-semibold transition ${
-                    lessonPeriod === p.value
-                      ? 'bg-sky-500 text-white shadow-xs'
-                      : 'bg-white dark:bg-slate-700 hover:bg-sky-100 dark:hover:bg-sky-950/50 text-slate-700 dark:text-slate-300'
-                  }`}
-                  title={p.label}
-                >
-                  {p.shortLabel}
-                </button>
-              ))}
+            {/* Quick Period Selector Chips (Sáng: T1-T5 • Chiều: T6-T10) */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1 overflow-x-auto">
+                <span className="font-bold text-amber-600 dark:text-amber-400 shrink-0 mr-1 flex items-center gap-0.5">
+                  ☀️ Sáng:
+                </span>
+                {MORNING_PERIODS.slice(0, 5).map((p) => (
+                  <button
+                    key={p.value}
+                    type="button"
+                    onClick={() => setLessonPeriod(p.value)}
+                    className={`px-2 py-0.5 rounded-md font-semibold transition cursor-pointer ${
+                      lessonPeriod === p.value
+                        ? 'bg-amber-500 text-white shadow-xs'
+                        : 'bg-white dark:bg-slate-700 hover:bg-amber-100 dark:hover:bg-amber-950/50 text-slate-700 dark:text-slate-300'
+                    }`}
+                    title={p.label}
+                  >
+                    {p.shortLabel}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1 overflow-x-auto">
+                <span className="font-bold text-sky-600 dark:text-sky-400 shrink-0 mr-1 flex items-center gap-0.5">
+                  🌤️ Chiều:
+                </span>
+                {AFTERNOON_PERIODS.slice(0, 5).map((p) => (
+                  <button
+                    key={p.value}
+                    type="button"
+                    onClick={() => setLessonPeriod(p.value)}
+                    className={`px-2 py-0.5 rounded-md font-semibold transition cursor-pointer ${
+                      lessonPeriod === p.value
+                        ? 'bg-sky-500 text-white shadow-xs'
+                        : 'bg-white dark:bg-slate-700 hover:bg-sky-100 dark:hover:bg-sky-950/50 text-slate-700 dark:text-slate-300'
+                    }`}
+                    title={p.label}
+                  >
+                    {p.shortLabel}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
