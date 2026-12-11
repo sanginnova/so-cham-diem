@@ -20,6 +20,15 @@ export function resolveConductPeriodHeader(
   periodLabel: string,
   monthNumber?: number
 ): { displayPeriod: string; cleanSheetName: string } {
+  const dateMatch = periodLabel.match(/Ngày\s*(\d{2}\/\d{2}(?:\/\d{4})?)/i);
+  if (dateMatch) {
+    const cleanDate = dateMatch[1].replace(/\//g, '-');
+    return {
+      displayPeriod: `Ngày ${dateMatch[1]}`,
+      cleanSheetName: `Ngay_${cleanDate}`,
+    };
+  }
+
   const weekMatch = periodLabel.match(/Tuần\s*(\d+)/i);
   const monthMatch = periodLabel.match(/Tháng\s*(\d+)/i);
   const weekNum = weekMatch ? parseInt(weekMatch[1], 10) : null;

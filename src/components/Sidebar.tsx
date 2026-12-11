@@ -188,7 +188,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               label: 'Tổng kết thi đua',
               shortLabel: 'Tổng kết',
               icon: CalendarCheck,
-              matchTabs: ['weekly', 'monthly', 'semester'],
+              matchTabs: ['daily', 'weekly', 'monthly', 'semester'],
             },
           ],
         },

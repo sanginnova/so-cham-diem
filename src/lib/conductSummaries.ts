@@ -22,20 +22,16 @@ export interface ConductSummaryContext {
   legacyMonth: (month: number) => boolean;
 }
 
-export function computeWeeklySummary(
-  ctx: ConductSummaryContext,
-  weekNumber: number
+function buildStudentPeriodSummaries(
+  students: Student[],
+  periodLogs: DisciplineLog[],
+  classConfig: ClassConfig,
+  lockedScores?: Record<string, number>,
+  cleanGoodNote = 'Nề nếp tốt, duy trì trọn vẹn điểm nền'
 ): StudentWeeklySummary[] {
-  const { students, disciplineLogs, classConfig, scoreLock } = ctx;
-  const lock = scoreLock('week', weekNumber);
-  const oldLocked = !!lock && lock.scoreVersion !== 2;
-  const weekLogs = logsForWeek(disciplineLogs, weekNumber).filter(
-    (l) => oldLocked || !isMonthlyBonus(l)
-  );
-
   const activeStudents = students.filter((s) => s.status === 'active');
   return activeStudents.map((s) => {
-    const studentLogs = weekLogs.filter((l) => l.studentId === s.id);
+    const studentLogs = periodLogs.filter((l) => l.studentId === s.id);
     let violationCount = 0;
     let bonusCount = 0;
     let totalDeduct = 0;
@@ -73,7 +69,7 @@ export function computeWeeklySummary(
       attStats.truancyCount > 0;
 
     const rawScore = classConfig.baseScore - totalDeduct + totalBonus;
-    const finalScore = lock?.scores?.[s.id] ?? Math.round(rawScore * 100) / 100;
+    const finalScore = lockedScores?.[s.id] ?? Math.round(rawScore * 100) / 100;
     const rank = calculateRank(finalScore, classConfig.rankThresholds);
 
     let notes = '';
@@ -87,7 +83,7 @@ export function computeWeeklySummary(
     } else if (bonusCount > 0) {
       notes = `${bonusCount} khen thưởng (+${totalBonus}đ)`;
     } else {
-      notes = 'Nề nếp tốt, duy trì trọn vẹn điểm nền';
+      notes = cleanGoodNote;
     }
 
     if (hasAbsence) {
@@ -115,6 +111,35 @@ export function computeWeeklySummary(
       notes,
     };
   });
+}
+
+export function computeDailySummary(
+  students: Student[],
+  disciplineLogs: DisciplineLog[],
+  classConfig: ClassConfig,
+  dateStr: string
+): StudentWeeklySummary[] {
+  const dayLogs = disciplineLogs.filter((l) => l.date === dateStr && !isMonthlyBonus(l));
+  return buildStudentPeriodSummaries(
+    students,
+    dayLogs,
+    classConfig,
+    undefined,
+    'Không phát sinh vi phạm trong ngày'
+  );
+}
+
+export function computeWeeklySummary(
+  ctx: ConductSummaryContext,
+  weekNumber: number
+): StudentWeeklySummary[] {
+  const { students, disciplineLogs, classConfig, scoreLock } = ctx;
+  const lock = scoreLock('week', weekNumber);
+  const oldLocked = !!lock && lock.scoreVersion !== 2;
+  const weekLogs = logsForWeek(disciplineLogs, weekNumber).filter(
+    (l) => oldLocked || !isMonthlyBonus(l)
+  );
+  return buildStudentPeriodSummaries(students, weekLogs, classConfig, lock?.scores);
 }
 
 export function computeMonthlySummary(

@@ -6,6 +6,7 @@ export type TabType =
   | 'collections'
   | 'seating-chart'
   | 'daily-log'
+  | 'daily'
   | 'weekly'
   | 'monthly'
   | 'semester'

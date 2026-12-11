@@ -1,9 +1,9 @@
 import React from 'react';
-import { Award, CalendarDays, CalendarRange } from 'lucide-react';
+import { Award, Calendar, CalendarDays, CalendarRange } from 'lucide-react';
 import type { TabType } from '../types/navigation';
 
 interface SummaryPeriodTabsProps {
-  active: 'weekly' | 'monthly' | 'semester';
+  active: 'daily' | 'weekly' | 'monthly' | 'semester';
   onNavigateTab: (tab: TabType) => void;
 }
 
@@ -11,7 +11,8 @@ export const SummaryPeriodTabs: React.FC<SummaryPeriodTabsProps> = ({
   active,
   onNavigateTab,
 }) => {
-  const items: Array<{ id: 'weekly' | 'monthly' | 'semester'; label: string; icon: React.FC<{ className?: string }> }> = [
+  const items: Array<{ id: 'daily' | 'weekly' | 'monthly' | 'semester'; label: string; icon: React.FC<{ className?: string }> }> = [
+    { id: 'daily', label: 'Tổng kết Ngày', icon: Calendar },
     { id: 'weekly', label: 'Tổng kết Tuần', icon: CalendarDays },
     { id: 'monthly', label: 'Tổng kết Tháng', icon: CalendarRange },
     { id: 'semester', label: 'Đánh giá Học kỳ', icon: Award },

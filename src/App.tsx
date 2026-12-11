@@ -26,6 +26,7 @@ const TeacherTimetableView = lazyNamed(() => import('./components/TeacherTimetab
 const HomeroomClassTimetableView = lazyNamed(() => import('./components/HomeroomClassTimetableView'), 'HomeroomClassTimetableView');
 const DashboardView = lazyNamed(() => import('./components/DashboardView'), 'DashboardView');
 const DailyLogView = lazyNamed(() => import('./components/DailyLogView'), 'DailyLogView');
+const DailySummaryView = lazyNamed(() => import('./components/DailySummaryView'), 'DailySummaryView');
 const WeeklySummaryView = lazyNamed(() => import('./components/WeeklySummaryView'), 'WeeklySummaryView');
 const MonthlySummaryView = lazyNamed(() => import('./components/MonthlySummaryView'), 'MonthlySummaryView');
 const SemesterView = lazyNamed(() => import('./components/SemesterView'), 'SemesterView');
@@ -338,6 +339,13 @@ function MainApp() {
               isModalOpen={isNewLogModalOpen}
               onCloseModal={() => setIsNewLogModalOpen(false)}
               onOpenModal={() => setIsNewLogModalOpen(true)}
+            />
+          )}
+
+          {userRole !== 'guest' && activeTab === 'daily' && (
+            <DailySummaryView
+              onNavigateTab={setActiveTab}
+              onSelectStudentForReport={handleSelectStudentForReport}
             />
           )}
 

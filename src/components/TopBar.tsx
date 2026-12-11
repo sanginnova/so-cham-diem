@@ -44,6 +44,7 @@ const TAB_LABELS: Record<TabType, { section: string; title: string }> = {
   'class-schedule': { section: 'Chủ nhiệm', title: 'Thời khóa biểu lớp' },
   'seating-chart': { section: 'Chủ nhiệm', title: 'Xếp tổ & Sơ đồ lớp' },
   'daily-log': { section: 'Nề nếp', title: 'Chấm nề nếp hằng ngày' },
+  daily: { section: 'Tổng kết', title: 'Tổng kết ngày' },
   weekly: { section: 'Tổng kết', title: 'Tổng kết tuần' },
   monthly: { section: 'Tổng kết', title: 'Tổng kết tháng' },
   semester: { section: 'Đánh giá', title: 'Đánh giá rèn luyện học kỳ' },
