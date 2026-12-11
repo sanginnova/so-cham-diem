@@ -1489,18 +1489,26 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     let skippedCount = 0;
 
     for (const sId of params.studentIds) {
-      const res = await awardAchievementBonus({
-        studentId: sId,
-        rule: params.rule,
-        weekNumber: params.weekNumber,
-        month: params.month,
-        customScore: params.customScore,
-        customNote: params.customNote,
-      });
-      if (res.alreadyAwarded) {
-        skippedCount++;
-      } else {
-        awardedCount++;
+      try {
+        const res = await awardAchievementBonus({
+          studentId: sId,
+          rule: params.rule,
+          weekNumber: params.weekNumber,
+          month: params.month,
+          customScore: params.customScore,
+          customNote: params.customNote,
+        });
+        if (res.alreadyAwarded) {
+          skippedCount++;
+        } else {
+          awardedCount++;
+        }
+      } catch (err: any) {
+        if (err?.message?.includes('Thành tích này đã được trao trong kỳ')) {
+          skippedCount++;
+        } else {
+          throw err;
+        }
       }
     }
 

@@ -10,6 +10,7 @@ import {
   Search,
   Share2,
   Edit3,
+  Award,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { TabType } from '../types/navigation';
@@ -32,6 +33,7 @@ import { SummaryPeriodTabs } from './SummaryPeriodTabs';
 import { ConductSheetTable, type ConductSheetRow } from './ConductSheetTable';
 import { SummaryZaloExportModal } from './SummaryZaloExportModal';
 import { StudentPointEditor } from './StudentPointEditor';
+import { BatchBonusModal, type BatchBonusSubmitPayload } from './BatchBonusModal';
 
 const WEEKDAY_NAMES_VI = [
   'Chủ nhật',
@@ -66,6 +68,10 @@ export const DailySummaryView: React.FC<DailySummaryViewProps> = ({
     classConfig,
     students,
     disciplineLogs,
+    behaviorCategories,
+    activeAccount,
+    isPeriodLocked,
+    addBulkDisciplineLogs,
   } = useApp();
 
   const todayStr = localDateString();
@@ -80,6 +86,9 @@ export const DailySummaryView: React.FC<DailySummaryViewProps> = ({
   const [isZaloModalOpen, setIsZaloModalOpen] = useState(false);
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [tableSelectedStudentIds, setTableSelectedStudentIds] = useState<Set<string>>(new Set());
+  const [isBatchBonusModalOpen, setIsBatchBonusModalOpen] = useState(false);
+  const [bonusToast, setBonusToast] = useState<string | null>(null);
 
   const matchedWeek = useMemo(
     () => classConfig.weeks.find((w) => w.startDate <= selectedDate && selectedDate <= w.endDate) || null,
@@ -231,6 +240,65 @@ export const DailySummaryView: React.FC<DailySummaryViewProps> = ({
   const weekdayName = getWeekdayLabel(selectedDate);
   const periodDisplayLabel = `Ngày ${formattedDate}`;
 
+  const activeBonusCategories = useMemo(
+    () => behaviorCategories.filter((c) => c.isActive && c.type === 'bonus'),
+    [behaviorCategories]
+  );
+
+  const dailyScoreMap = useMemo(
+    () => new Map(dailyData.map((d) => [d.studentId, d.finalScore])),
+    [dailyData]
+  );
+
+  const handleConfirmDailyBatchBonus = async (payload: BatchBonusSubmitPayload) => {
+    const targetMonth = Number(selectedDate.split('-')[1]) || (new Date(`${selectedDate}T12:00:00`).getMonth() + 1);
+    const weekNumber =
+      matchedWeek?.weekNumber ||
+      classConfig.weeks.find((w) => w.month === targetMonth)?.weekNumber ||
+      1;
+    if (isPeriodLocked('week', weekNumber) || isPeriodLocked('month', targetMonth)) {
+      throw new Error(`Tuần ${weekNumber} hoặc Tháng ${targetMonth} đã bị khóa thi đua.`);
+    }
+
+    const cat = payload.behaviorCategory;
+    const desc =
+      payload.customNote ||
+      cat?.name ||
+      `Cộng điểm tích cực ngày ${formattedDate}`;
+    const reporter =
+      activeAccount?.role === 'monitor'
+        ? `Lớp trưởng ${activeAccount.displayName}`
+        : classConfig.homeroomTeacher || 'GVCN';
+
+    const logsPayload = payload.studentIds.map((stId) => {
+      const st = students.find((s) => s.id === stId);
+      return {
+        date: selectedDate,
+        month: targetMonth,
+        weekNumber,
+        studentId: stId,
+        studentCode: st?.studentCode || '',
+        studentName: st?.fullName || '',
+        behaviorCode: cat?.code || 'BONUS_DAY',
+        behaviorDescription: desc,
+        type: 'bonus' as const,
+        scorePerUnit: payload.customScore,
+        count: 1,
+        periodOrTime: 'Trong ngày',
+        reporter,
+        basisOrRegulation: cat?.basisOrRegulation || 'Cộng điểm rèn luyện trong ngày',
+        note: payload.customNote || '',
+      };
+    });
+
+    await addBulkDisciplineLogs(logsPayload);
+    setTableSelectedStudentIds(new Set());
+    setBonusToast(
+      `Đã cộng +${formatVietnameseNumber(payload.customScore)}đ (${desc}) cho ${logsPayload.length} học sinh ngày ${formattedDate}!`
+    );
+    setTimeout(() => setBonusToast(null), 5000);
+  };
+
   const handleExportExcel = () => {
     const data = filteredData.map((s, idx) => {
       const detail = getStudentConductDetail(s.studentId, dayLogs);
@@ -345,6 +413,16 @@ export const DailySummaryView: React.FC<DailySummaryViewProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => setIsBatchBonusModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition cursor-pointer"
+              title="Cộng điểm cho 1 hoặc nhiều học sinh trong ngày này"
+            >
+              <Award className="h-3.5 w-3.5" />
+              <span>+ Cộng điểm ngày (Nhiều HS)</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleCopyDailyZaloText}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 copiedSummary
@@ -450,6 +528,15 @@ export const DailySummaryView: React.FC<DailySummaryViewProps> = ({
           </div>
         </div>
       </div>
+
+      {bonusToast && (
+        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 font-semibold flex items-center justify-between">
+          <span>✓ {bonusToast}</span>
+          <button type="button" onClick={() => setBonusToast(null)} className="underline cursor-pointer">
+            Đóng
+          </button>
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -626,6 +713,24 @@ export const DailySummaryView: React.FC<DailySummaryViewProps> = ({
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-100 dark:bg-slate-750 text-slate-700 dark:text-slate-300 uppercase tracking-wider font-bold sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
                 <tr>
+                  <th className="py-3 px-2.5 w-9 text-center">
+                    <input
+                      type="checkbox"
+                      checked={
+                        filteredData.length > 0 &&
+                        filteredData.every((s) => tableSelectedStudentIds.has(s.studentId))
+                      }
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setTableSelectedStudentIds(new Set(filteredData.map((s) => s.studentId)));
+                        } else {
+                          setTableSelectedStudentIds(new Set());
+                        }
+                      }}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      title="Chọn tất cả học sinh đang hiển thị"
+                    />
+                  </th>
                   <th className="py-3 px-3 w-12 text-center">STT</th>
                   <th className="py-3 px-3 w-24">Mã HS</th>
                   <th className="py-3 px-3 min-w-[170px]">Họ và tên</th>
@@ -640,7 +745,7 @@ export const DailySummaryView: React.FC<DailySummaryViewProps> = ({
               <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
                 {filteredData.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-10 text-center text-slate-400">
+                    <td colSpan={10} className="py-10 text-center text-slate-400">
                       Không có học sinh nào phù hợp với bộ lọc trong ngày {formattedDate}.
                     </td>
                   </tr>
@@ -648,17 +753,35 @@ export const DailySummaryView: React.FC<DailySummaryViewProps> = ({
                   filteredData.map((s, idx) => {
                     const detail = getStudentConductDetail(s.studentId, dayLogs);
                     const hasChanges = s.violationCount > 0 || s.bonusCount > 0;
+                    const isRowChecked = tableSelectedStudentIds.has(s.studentId);
                     return (
                       <tr
                         key={s.studentId}
                         className={`hover:bg-blue-50/40 dark:hover:bg-slate-750/50 transition ${
-                          s.violationCount > 0
+                          isRowChecked
+                            ? 'bg-blue-50/60 dark:bg-blue-950/30'
+                            : s.violationCount > 0
                             ? 'bg-rose-50/30 dark:bg-rose-950/10'
                             : s.bonusCount > 0
                             ? 'bg-emerald-50/30 dark:bg-emerald-950/10'
                             : ''
                         }`}
                       >
+                        <td className="py-2.5 px-2.5 text-center">
+                          <input
+                            type="checkbox"
+                            checked={isRowChecked}
+                            onChange={(e) => {
+                              setTableSelectedStudentIds((prev) => {
+                                const next = new Set(prev);
+                                if (e.target.checked) next.add(s.studentId);
+                                else next.delete(s.studentId);
+                                return next;
+                              });
+                            }}
+                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                          />
+                        </td>
                         <td className="py-2.5 px-3 text-center font-mono text-slate-400">{idx + 1}</td>
                         <td className="py-2.5 px-3 font-mono text-slate-500">{s.studentCode}</td>
                         <td className="py-2.5 px-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
@@ -786,6 +909,44 @@ export const DailySummaryView: React.FC<DailySummaryViewProps> = ({
           onClose={() => setEditingStudentId(null)}
         />
       )}
+
+      {tableSelectedStudentIds.size > 0 && (
+        <div className="sticky bottom-3 z-20 mx-auto max-w-xl bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-xl flex items-center justify-between gap-3">
+          <span className="text-xs font-semibold">
+            Đã chọn <strong>{tableSelectedStudentIds.size}</strong> học sinh
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTableSelectedStudentIds(new Set())}
+              className="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-semibold cursor-pointer"
+            >
+              Bỏ chọn
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsBatchBonusModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Award className="h-3.5 w-3.5" />
+              <span>Cộng Điểm Ngày ({tableSelectedStudentIds.size} HS)</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      <BatchBonusModal
+        isOpen={isBatchBonusModalOpen}
+        onClose={() => setIsBatchBonusModalOpen(false)}
+        periodType="daily"
+        periodTitle={`Cộng Điểm Ngày ${formattedDate}`}
+        periodDisplayValue={`Ngày ${formattedDate}${matchedWeek ? ` • Tuần ${matchedWeek.weekNumber} (Tháng ${matchedWeek.month})` : ''}`}
+        students={students}
+        studentScoresMap={dailyScoreMap}
+        bonusCategories={activeBonusCategories}
+        initialSelectedStudentIds={Array.from(tableSelectedStudentIds)}
+        onConfirm={handleConfirmDailyBatchBonus}
+      />
     </div>
   );
 };

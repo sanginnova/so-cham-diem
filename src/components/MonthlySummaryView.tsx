@@ -57,6 +57,7 @@ import { SummaryPeriodTabs } from './SummaryPeriodTabs';
 import { StudentPointEditor } from './StudentPointEditor';
 import { StudentQuickSearchBox } from './StudentQuickSearchBox';
 import { isMonthlyBonus } from '../lib/scoreBreakdown';
+import { BatchBonusModal, type BatchBonusSubmitPayload } from './BatchBonusModal';
 
 interface MonthlySummaryViewProps {
   onNavigateTab: (tab: TabType) => void;
@@ -100,7 +101,7 @@ export const MonthlySummaryView: React.FC<MonthlySummaryViewProps> = ({
   // Modals for monthly achievement awards
   const [isAutoMonthlyAwardModalOpen, setIsAutoMonthlyAwardModalOpen] = useState(false);
   const [isCustomMonthlyAwardModalOpen, setIsCustomMonthlyAwardModalOpen] = useState(false);
-  const [selectedStudentId, setSelectedStudentId] = useState<string>('');
+  const [tableSelectedStudentIds, setTableSelectedStudentIds] = useState<Set<string>>(new Set());
   const [selectedRuleId, setSelectedRuleId] = useState<string>('');
   const [customScoreInput, setCustomScoreInput] = useState<number>(2.0);
   const [customNoteInput, setCustomNoteInput] = useState<string>('');
@@ -395,33 +396,34 @@ export const MonthlySummaryView: React.FC<MonthlySummaryViewProps> = ({
     setTimeout(() => setAwardingResult(null), 4000);
   };
 
-  // Confirm Custom Monthly Award
-  const handleConfirmCustomMonthlyAward = async () => {
-    if (!selectedStudentId) {
-      alert('Vui lòng chọn học sinh được khen thưởng');
-      return;
-    }
-    const rule = monthlyRules.find((r) => r.id === selectedRuleId);
+  // Confirm Custom / Batch Monthly Award (1 hoặc nhiều học sinh)
+  const monthlyScoreMap = useMemo(
+    () => new Map(monthlyData.map((d) => [d.studentId, d.finalScore])),
+    [monthlyData]
+  );
 
-    const res = await awardAchievementBonus({
-      studentId: selectedStudentId,
-      rule,
+  const handleConfirmCustomMonthlyAward = async (payload: BatchBonusSubmitPayload) => {
+    const score = Number(payload.customScore) || 2.0;
+    const note = payload.customNote.trim() || undefined;
+    const res = await batchAwardAchievementBonus({
+      studentIds: payload.studentIds,
+      rule: payload.rule,
       month: selectedMonth,
-      customScore: Number(customScoreInput) || 2.0,
-      customNote: customNoteInput.trim() || undefined,
+      customScore: score,
+      customNote: note,
     });
 
-    if (res.alreadyAwarded && rule) {
-      alert(`Học sinh này đã được trao thưởng quy chế "${rule.title}" trong tháng ${selectedMonth}.`);
-      return;
+    setTableSelectedStudentIds(new Set());
+    const awardedTitle = payload.rule ? payload.rule.title : (note || `Thành tích tháng ${selectedMonth}`);
+    if (res.skippedCount > 0) {
+      setAwardingResult(
+        `Đã cộng +${score}đ ("${awardedTitle}") cho ${res.awardedCount} học sinh (${res.skippedCount} em đã nhận trước đó)!`
+      );
+    } else {
+      setAwardingResult(
+        `Đã trao thưởng thành tích tháng "${awardedTitle}" (+${score}đ) cho ${res.awardedCount} học sinh thành công!`
+      );
     }
-
-    setIsCustomMonthlyAwardModalOpen(false);
-    setSelectedStudentId('');
-    setSelectedRuleId('');
-    setCustomNoteInput('');
-    const awardedTitle = rule ? rule.title : (customNoteInput.trim() || `Thành tích tháng ${selectedMonth}`);
-    setAwardingResult(`Đã trao thưởng thành tích tháng "${awardedTitle}" (+${customScoreInput}đ) thành công!`);
     setTimeout(() => setAwardingResult(null), 4000);
   };
 
@@ -765,16 +767,14 @@ export const MonthlySummaryView: React.FC<MonthlySummaryViewProps> = ({
                 )}
 
                 <button
-                  onClick={() => {
-                    setSelectedRuleId('');
-                    setCustomScoreInput(2.0);
-                    setCustomNoteInput('');
-                    setIsCustomMonthlyAwardModalOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl shadow-xs transition active:scale-95 cursor-pointer"
+                  onClick={() => setIsCustomMonthlyAwardModalOpen(true)}
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-bold rounded-xl shadow-xs transition active:scale-95 cursor-pointer"
+                  title="Cộng điểm thưởng tháng cho một hoặc nhiều học sinh cùng lúc"
                 >
-                  <Award className="h-4 w-4 text-amber-600" />
-                  <span>Trao thưởng thành tích tháng</span>
+                  <Award className="h-4 w-4" />
+                  <span>
+                    + Cộng điểm tháng {tableSelectedStudentIds.size > 0 ? `(${tableSelectedStudentIds.size} HS đã chọn)` : '(Nhiều HS)'}
+                  </span>
                 </button>
 
                 <button
@@ -1134,6 +1134,24 @@ export const MonthlySummaryView: React.FC<MonthlySummaryViewProps> = ({
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-100 dark:bg-slate-750 text-slate-700 dark:text-slate-300 uppercase tracking-wider font-semibold sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
               <tr>
+                <th className="py-3 px-2.5 w-9 text-center print:hidden">
+                  <input
+                    type="checkbox"
+                    checked={
+                      filteredData.length > 0 &&
+                      filteredData.every((s) => tableSelectedStudentIds.has(s.studentId))
+                    }
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setTableSelectedStudentIds(new Set(filteredData.map((s) => s.studentId)));
+                      } else {
+                        setTableSelectedStudentIds(new Set());
+                      }
+                    }}
+                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    title="Chọn tất cả học sinh đang hiển thị"
+                  />
+                </th>
                 <th className="py-3 px-3 w-10 text-center">STT</th>
                 <th
                   onClick={() => handleSortChange('code')}
@@ -1195,7 +1213,7 @@ export const MonthlySummaryView: React.FC<MonthlySummaryViewProps> = ({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
               {filteredData.length === 0 ? (
                 <tr>
-                  <td colSpan={monthWeeks.length + 8} className="py-12 text-center text-slate-500">
+                  <td colSpan={monthWeeks.length + 9} className="py-12 text-center text-slate-500">
                     <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
                       Không có học sinh nào phù hợp với bộ lọc hiện tại.
                     </p>
@@ -1232,9 +1250,28 @@ export const MonthlySummaryView: React.FC<MonthlySummaryViewProps> = ({
                   <tr
                     key={s.studentId}
                     className={`hover:bg-blue-50/40 dark:hover:bg-slate-750/50 transition-colors ${
-                      hasAchievement ? 'bg-amber-50/20 dark:bg-amber-950/10' : ''
+                      tableSelectedStudentIds.has(s.studentId)
+                        ? 'bg-blue-50/60 dark:bg-blue-950/30'
+                        : hasAchievement
+                        ? 'bg-amber-50/20 dark:bg-amber-950/10'
+                        : ''
                     }`}
                   >
+                    <td className="py-2.5 px-2.5 text-center print:hidden">
+                      <input
+                        type="checkbox"
+                        checked={tableSelectedStudentIds.has(s.studentId)}
+                        onChange={(e) => {
+                          setTableSelectedStudentIds((prev) => {
+                            const next = new Set(prev);
+                            if (e.target.checked) next.add(s.studentId);
+                            else next.delete(s.studentId);
+                            return next;
+                          });
+                        }}
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      />
+                    </td>
                     <td className="py-2.5 px-3 text-center text-slate-400 font-mono">
                       {idx + 1}
                     </td>
@@ -1358,6 +1395,31 @@ export const MonthlySummaryView: React.FC<MonthlySummaryViewProps> = ({
             </tbody>
           </table>
         </div>
+
+        {tableSelectedStudentIds.size > 0 && (
+          <div className="bg-slate-900 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-700 print:hidden">
+            <span className="text-xs font-semibold">
+              Đã chọn <strong>{tableSelectedStudentIds.size}</strong> học sinh • Sẵn sàng cộng điểm Tháng {selectedMonth}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTableSelectedStudentIds(new Set())}
+                className="px-3 py-1.5 rounded-xl text-xs text-slate-300 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+              >
+                Bỏ chọn
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsCustomMonthlyAwardModalOpen(true)}
+                className="px-4 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <Award className="h-4 w-4" />
+                <span>Cộng Điểm Tháng ({tableSelectedStudentIds.size} HS)</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
       )}
 
@@ -1427,121 +1489,19 @@ export const MonthlySummaryView: React.FC<MonthlySummaryViewProps> = ({
         </div>
       )}
 
-      {/* MODAL: TRAO THƯỞNG THÀNH TÍCH THÁNG CÁ NHÂN */}
-      {isCustomMonthlyAwardModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Award className="h-5 w-5 text-amber-600" />
-                <span>Trao Điểm Thưởng Thành Tích Tháng {selectedMonth}</span>
-              </h3>
-              <button
-                onClick={() => setIsCustomMonthlyAwardModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3.5 text-xs">
-              <div>
-                <label className="block font-semibold mb-1">Chọn học sinh được khen thưởng *</label>
-                <select
-                  value={selectedStudentId}
-                  onChange={(e) => setSelectedStudentId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl font-bold"
-                >
-                  <option value="">-- Chọn học sinh trong danh sách lớp --</option>
-                  {students.filter((s) => s.status === 'active').map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.studentCode} - {s.fullName}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                  Quy chế / Danh hiệu thành tích tháng{' '}
-                  <span className="text-slate-400 font-normal text-xs">(Không bắt buộc)</span>
-                </label>
-                <select
-                  value={selectedRuleId}
-                  onChange={(e) => {
-                    const ruleId = e.target.value;
-                    setSelectedRuleId(ruleId);
-                    const r = monthlyRules.find((x) => x.id === ruleId);
-                    if (r) {
-                      setCustomScoreInput(r.bonusScore);
-                    }
-                  }}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold"
-                >
-                  <option value="">-- Không chọn quy chế (Không bắt buộc / Nhập tự do) --</option>
-                  {monthlyRules.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      [{r.code}] {r.title} (+{r.bonusScore}đ)
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Mục này không bắt buộc. Thầy/cô có thể chọn quy chế mẫu hoặc để trống và nhập nội dung khen thưởng tự do ở phần ghi chú bên dưới.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold mb-1">Mức điểm thưởng cộng</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0.5"
-                    value={customScoreInput}
-                    onChange={(e) => setCustomScoreInput(Number(e.target.value))}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl font-bold font-mono text-emerald-600"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Kỳ khen thưởng</label>
-                  <input
-                    type="text"
-                    disabled
-                    value={`Tổng kết Tháng ${selectedMonth}`}
-                    className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-500 font-medium"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold mb-1">Ghi chú thành tích cụ thể (Tùy chọn)</label>
-                <input
-                  type="text"
-                  placeholder="vd: Ngôi sao sáng tháng 9, giải nhất cờ vua trường, tiến bộ môn Văn..."
-                  value={customNoteInput}
-                  onChange={(e) => setCustomNoteInput(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-750 border border-slate-200 dark:border-slate-700 rounded-xl"
-                />
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-700 flex justify-end gap-2">
-              <button
-                onClick={() => setIsCustomMonthlyAwardModalOpen(false)}
-                className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-semibold"
-              >
-                Hủy
-              </button>
-              <button
-                onClick={() => handleConfirmCustomMonthlyAward().catch(e => alert(e.message || String(e)))}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-sm transition active:scale-95"
-              >
-                Trao thưởng tháng ngay
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* MODAL: TRAO ĐIỂM THƯỞNG THÀNH TÍCH THÁNG (1 HOẶC NHIỀU HỌC SINH) */}
+      <BatchBonusModal
+        isOpen={isCustomMonthlyAwardModalOpen}
+        onClose={() => setIsCustomMonthlyAwardModalOpen(false)}
+        periodType="monthly"
+        periodTitle={`Cộng Điểm Thưởng Thành Tích Tháng ${selectedMonth}`}
+        periodDisplayValue={`Tổng kết Tháng ${selectedMonth} • Năm học ${classConfig.schoolYear}`}
+        students={students}
+        studentScoresMap={monthlyScoreMap}
+        rules={monthlyRules}
+        initialSelectedStudentIds={Array.from(tableSelectedStudentIds)}
+        onConfirm={handleConfirmCustomMonthlyAward}
+      />
 
       {/* MODAL: QUẢN LÝ & SỬA / XÓA ĐIỂM THƯỞNG THÁNG */}
       {isManageBonusesModalOpen && (
