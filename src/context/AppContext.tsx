@@ -64,6 +64,7 @@ import {
   getStudentsFromCloud,
   saveDisciplineLogToCloud,
   deleteDisciplineLogFromCloud,
+  deleteDisciplineLogsBatchFromCloud,
   restoreDisciplineLogFromCloud,
   getDisciplineLogsFromCloud,
   saveBehaviorCategoryToCloud,
@@ -211,6 +212,7 @@ interface AppContextType extends ReturnType<typeof useHomeroomRecords> {
   moveDisciplineLogToWeek: (id: string, targetWeekNumber: number, editorName?: string, customNote?: string) => Promise<void>;
   batchMoveDisciplineLogsToWeek: (logIds: string[], targetWeekNumber: number, editorName?: string, customNote?: string) => Promise<{ movedCount: number; errors: string[] }>;
   deleteDisciplineLog: (id: string, editorName: string) => Promise<void>;
+  deleteWeekDisciplineLogs: (weekNumber: number, editorName?: string) => Promise<{ deletedCount: number }>;
   restoreDisciplineLog: (log: DisciplineLog) => Promise<void>;
   importDisciplineLogsBatch: (newLogs: Array<Omit<DisciplineLog, 'id' | 'createdAt' | 'updatedAt' | 'teacherId' | 'classId' | 'totalScore'>>) => Promise<{ imported: number }>;
 
@@ -1814,6 +1816,42 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
+  // Delete all entered discipline logs for an entire week (preserving monthly bonuses & moving to trash)
+  const deleteWeekDisciplineLogs = async (
+    weekNumber: number,
+    editorName = activeAccount?.displayName || classConfig.homeroomTeacher || 'GVCN'
+  ): Promise<{ deletedCount: number }> => {
+    if (userRole === 'monitor') {
+      throw new Error('Lớp trưởng không có quyền xóa toàn bộ dữ liệu tuần. Vui lòng báo Giáo viên chủ nhiệm!');
+    }
+    const targetLogs = disciplineLogs.filter((l) => l.weekNumber === weekNumber && !isMonthlyBonus(l));
+    if (targetLogs.length === 0) return { deletedCount: 0 };
+
+    if (isPeriodLocked('week', weekNumber)) {
+      throw new Error(`Tuần ${weekNumber} đã được khóa thi đua. Không thể xóa dữ liệu.`);
+    }
+    const lockedMonth = targetLogs.find((l) => isPeriodLocked('month', l.month));
+    if (lockedMonth) {
+      throw new Error(`Tháng ${lockedMonth.month} đã được khóa. Không thể xóa dữ liệu Tuần ${weekNumber}.`);
+    }
+    const lockedSemester = targetLogs.find((l) =>
+      isPeriodLocked('semester', classConfig.semester1Months.includes(l.month) ? 1 : 2)
+    );
+    if (lockedSemester) {
+      throw new Error(`Học kỳ chứa Tuần ${weekNumber} đã được khóa. Không thể xóa dữ liệu.`);
+    }
+
+    const targetIds = new Set(targetLogs.map((l) => l.id));
+    try {
+      const deletedCount = await deleteDisciplineLogsBatchFromCloud(targetLogs, editorName);
+      setDisciplineLogs((prev) => prev.filter((l) => !targetIds.has(l.id)));
+      return { deletedCount };
+    } catch (err) {
+      setCloudSyncError(String(err));
+      throw err;
+    }
+  };
+
   const restoreDisciplineLog = async (log: DisciplineLog) => {
     if (userRole === 'monitor') throw new Error('Chỉ giáo viên được hoàn tác xóa.');
     if (log.classId !== classConfig.id || log.teacherId !== getEffectiveTeacherId()) throw new Error('Bản ghi thuộc lớp khác.');
@@ -2051,6 +2089,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         moveDisciplineLogToWeek,
         batchMoveDisciplineLogsToWeek,
         deleteDisciplineLog,
+        deleteWeekDisciplineLogs,
         restoreDisciplineLog,
         importDisciplineLogsBatch,
 

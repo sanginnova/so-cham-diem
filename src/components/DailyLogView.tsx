@@ -31,6 +31,7 @@ import {
 } from '../lib/dailyLogFilters';
 import { ImportDisciplineLogsModal } from './ImportDisciplineLogsModal';
 import { DailyLogModalV2 } from './v2/DailyLogModalV2';
+import { ClearWeekLogsModal } from './ClearWeekLogsModal';
 import {
   formatVietnameseDate,
   formatVietnameseNumber,
@@ -241,6 +242,7 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
 
   // Modals state
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isClearWeekModalOpen, setIsClearWeekModalOpen] = useState(false);
   const [editingLog, setEditingLog] = useState<DisciplineLog | null>(null);
   const [historyLog, setHistoryLog] = useState<DisciplineLog | null>(null);
   const [deletingLogId, setDeletingLogId] = useState<string | null>(null);
@@ -440,14 +442,27 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
 
           <div className="flex items-center gap-1.5 flex-wrap">
             {userRole !== 'monitor' && (
-              <button
-                onClick={() => setIsImportModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl shadow-xs transition active:scale-95 cursor-pointer"
-                title="Tải lên nhật ký vi phạm/lỗi nề nếp từ file Excel hoặc CSV"
-              >
-                <Upload className="h-3.5 w-3.5" />
-                <span>Tải lên Excel</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsClearWeekModalOpen(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-semibold rounded-xl transition active:scale-95 cursor-pointer"
+                  title="Xóa toàn bộ dữ liệu đã nhập trong một tuần (vẫn có thể khôi phục trong Thùng rác)"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>
+                    {filterWeek !== 'all' ? `Xóa dữ liệu Tuần ${filterWeek}` : 'Xóa dữ liệu tuần...'}
+                  </span>
+                </button>
+                <button
+                  onClick={() => setIsImportModalOpen(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl shadow-xs transition active:scale-95 cursor-pointer"
+                  title="Tải lên nhật ký vi phạm/lỗi nề nếp từ file Excel hoặc CSV"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Tải lên Excel</span>
+                </button>
+              </>
             )}
 
             <button
@@ -1358,6 +1373,16 @@ export const DailyLogView: React.FC<DailyLogViewProps> = ({
       <ImportDisciplineLogsModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
+      />
+
+      <ClearWeekLogsModal
+        isOpen={isClearWeekModalOpen}
+        onClose={() => setIsClearWeekModalOpen(false)}
+        initialWeekNumber={filterWeek !== 'all' ? filterWeek : undefined}
+        onDeleted={(weekNum, deletedCount) => {
+          setToastNotice(`Đã xóa ${deletedCount} bản ghi trong Tuần ${weekNum} (đã chuyển vào Thùng rác).`);
+          setTimeout(() => setToastNotice(null), 5000);
+        }}
       />
 
       {/* Toast Notice */}

@@ -9,6 +9,7 @@ import {
   where,
   serverTimestamp,
   runTransaction,
+  writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -241,6 +242,55 @@ export async function deleteDisciplineLogFromCloud(logId: string, deletedLog?: D
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteDisciplineLogsBatchFromCloud(
+  logsToDelete: DisciplineLog[],
+  editorName?: string
+): Promise<number> {
+  if (!logsToDelete || logsToDelete.length === 0) return 0;
+  const path = 'disciplineLogs (batch delete)';
+  const nowIso = new Date().toISOString();
+  const actorName = editorName || 'GVCN';
+  const chunkSize = 100;
+  let deletedCount = 0;
+
+  try {
+    for (let i = 0; i < logsToDelete.length; i += chunkSize) {
+      const chunk = logsToDelete.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      chunk.forEach((archivedLog) => {
+        batch.delete(doc(db, 'disciplineLogs', archivedLog.id));
+        if (auth.currentUser) {
+          batch.set(doc(db, 'disciplineTrash', archivedLog.id), {
+            teacherId: archivedLog.teacherId,
+            classId: archivedLog.classId,
+            log: archivedLog,
+            deletedAt: nowIso,
+            deletedBy: actorName,
+          });
+          batch.set(doc(collection(db, 'auditLogs')), {
+            schoolId: 'school_cdnghe01_bqp',
+            actorId: auth.currentUser.uid,
+            actorName,
+            action: 'DELETE_DISCIPLINE_LOG',
+            entityType: 'DisciplineLog',
+            entityId: archivedLog.id,
+            classId: archivedLog.classId,
+            teacherId: archivedLog.teacherId,
+            before: JSON.parse(JSON.stringify(archivedLog)),
+            createdAt: nowIso,
+          });
+        }
+      });
+      await batch.commit();
+      deletedCount += chunk.length;
+    }
+    return deletedCount;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+    return deletedCount;
   }
 }
 

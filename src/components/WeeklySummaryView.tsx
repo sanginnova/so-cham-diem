@@ -70,6 +70,7 @@ import { isMonthlyBonus } from '../lib/scoreBreakdown';
 import { WeeklyAutoAwardModal } from './weekly/WeeklyAutoAwardModal';
 import { WeeklyManageBonusesModal } from './weekly/WeeklyManageBonusesModal';
 import { SummaryPeriodTabs } from './SummaryPeriodTabs';
+import { ClearWeekLogsModal } from './ClearWeekLogsModal';
 
 interface WeeklySummaryViewProps {
   onNavigateTab: (tab: TabType) => void;
@@ -104,6 +105,7 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
     activeAccount,
     updateStudent,
     getStudentLogs,
+    userRole,
   } = useApp();
 
   const [selectedMonth, setSelectedMonth] = useState<number>(() => currentSchoolWeek(classConfig.weeks)?.month ?? 9);
@@ -117,6 +119,7 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
   const [isZaloModalOpen, setIsZaloModalOpen] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'management' | 'conduct-sheet'>('management');
   const [isImportConductModalOpen, setIsImportConductModalOpen] = useState<boolean>(false);
+  const [isClearWeekModalOpen, setIsClearWeekModalOpen] = useState<boolean>(false);
   const [importConductInitialMode, setImportConductInitialMode] = useState<'paste' | 'file' | 'sample'>('paste');
 
   // Modals for achievement awards
@@ -712,6 +715,25 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
                   <Upload className="h-4 w-4 text-indigo-600" />
                   <span>Nhập từ file Excel</span>
                 </button>
+
+                {userRole !== 'monitor' && (
+                  <>
+                    <div className="px-3 py-1 mt-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-t border-b border-slate-100 dark:border-slate-800">
+                      Quản lý dữ liệu tuần
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsExportMenuOpen(false);
+                        setIsClearWeekModalOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition text-left cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4 text-rose-600" />
+                      <span>Xóa dữ liệu Tuần {selectedWeek}...</span>
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -2094,6 +2116,18 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
         onClose={() => setIsImportConductModalOpen(false)}
         defaultWeekNumber={selectedWeek}
         initialMode={importConductInitialMode}
+      />
+
+      <ClearWeekLogsModal
+        isOpen={isClearWeekModalOpen}
+        onClose={() => setIsClearWeekModalOpen(false)}
+        initialWeekNumber={selectedWeek}
+        onDeleted={(weekNum, deletedCount) => {
+          setAwardingResult(
+            `Đã xóa ${deletedCount} bản ghi đã nhập trong Tuần ${weekNum} (đã chuyển vào Thùng rác).`
+          );
+          setTimeout(() => setAwardingResult(null), 5000);
+        }}
       />
     </div>
   );
