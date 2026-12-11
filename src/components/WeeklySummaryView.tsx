@@ -316,11 +316,15 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
   }, [filteredData, weekLogs]);
 
   // Export Excel in traditional conduct sheet format with full 2-tier header and signatures
+  const activeMonthForExport = currentWeekInfo?.month ?? selectedMonth;
+  const conductPeriodLabel = `Tuần ${selectedWeek}/ Tháng ${activeMonthForExport}`;
+
   const handleExportConductSheetExcel = () => {
     exportConductSheetToExcel({
       className: classConfig.className,
       schoolYear: classConfig.schoolYear,
-      periodLabel: `Tuần ${selectedWeek}`,
+      periodLabel: conductPeriodLabel,
+      monthNumber: activeMonthForExport,
       homeroomTeacher: classConfig.homeroomTeacher || 'Nguyễn Văn Sang',
       rows: conductRows,
       stats: {
@@ -1315,7 +1319,7 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({
           className={classConfig.className}
           schoolYear={classConfig.schoolYear}
           homeroomTeacher={classConfig.homeroomTeacher || 'Nguyễn Văn Sang'}
-          periodLabel={`Tuần ${selectedWeek}`}
+          periodLabel={conductPeriodLabel}
           rows={conductRows}
           stats={{
             totalStudents: weeklyData.length,

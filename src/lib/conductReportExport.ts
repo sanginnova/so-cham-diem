@@ -5,7 +5,8 @@ import { formatVietnameseNumber } from './utils';
 export interface ConductReportExportOptions {
   className: string;
   schoolYear?: string;
-  periodLabel: string; // e.g. "Tuần 5" hoặc "Tháng 10"
+  periodLabel: string; // e.g. "Tuần 14/ Tháng 12" hoặc "Tháng 12"
+  monthNumber?: number;
   homeroomTeacher?: string;
   approverName?: string;
   locationDate?: string;
@@ -13,6 +14,39 @@ export interface ConductReportExportOptions {
   rows: ConductSheetRow[];
   includeSignatures?: boolean;
   includeAdministrativeHeader?: boolean;
+}
+
+export function resolveConductPeriodHeader(
+  periodLabel: string,
+  monthNumber?: number
+): { displayPeriod: string; cleanSheetName: string } {
+  const weekMatch = periodLabel.match(/Tuần\s*(\d+)/i);
+  const monthMatch = periodLabel.match(/Tháng\s*(\d+)/i);
+  const weekNum = weekMatch ? parseInt(weekMatch[1], 10) : null;
+  const parsedMonth = monthMatch ? parseInt(monthMatch[1], 10) : null;
+  const resolvedMonth =
+    typeof monthNumber === 'number' && Number.isFinite(monthNumber)
+      ? monthNumber
+      : parsedMonth;
+
+  if (weekNum !== null) {
+    if (resolvedMonth !== null) {
+      return {
+        displayPeriod: `Tuần ${weekNum}/ Tháng ${resolvedMonth}`,
+        cleanSheetName: `T${weekNum}-T${resolvedMonth}`,
+      };
+    }
+    return {
+      displayPeriod: `Tuần ${weekNum}`,
+      cleanSheetName: `Tuan_${weekNum}`,
+    };
+  }
+
+  const fallbackMonth = resolvedMonth ?? new Date().getMonth() + 1;
+  return {
+    displayPeriod: `Tháng ${fallbackMonth}`,
+    cleanSheetName: `Thang_${fallbackMonth}`,
+  };
 }
 
 const thinBorder = {
@@ -37,24 +71,13 @@ const thinBorder = {
  *   + 100% các ô đều có viền đen mảnh (thin border)
  */
 export function exportConductSheetToExcel(options: ConductReportExportOptions) {
-  const { className, periodLabel, rows, homeroomTeacher } = options;
+  const { className, periodLabel, monthNumber, rows, homeroomTeacher } = options;
 
   const wb = XLSX.utils.book_new();
   const ws: XLSX.WorkSheet = {};
 
   // Trích xuất số tuần và tháng cho tiêu đề và tên sheet dạng T{tuần}-T{tháng}
-  const weekMatch = periodLabel.match(/Tuần\s*(\d+)/i);
-  const monthMatch = periodLabel.match(/Tháng\s*(\d+)/i);
-  const weekNum = weekMatch ? parseInt(weekMatch[1], 10) : null;
-  const monthNum = monthMatch ? parseInt(monthMatch[1], 10) : 10;
-
-  const displayPeriod = weekNum
-    ? `Tuần ${weekNum}/ Tháng ${monthNum}`
-    : `Tháng ${monthNum}`;
-
-  const cleanSheetName = weekNum
-    ? `T${weekNum}-T${monthNum}`
-    : `Thang_${monthNum}`;
+  const { displayPeriod, cleanSheetName } = resolveConductPeriodHeader(periodLabel, monthNumber);
 
   // Row heights
   ws['!rows'] = [

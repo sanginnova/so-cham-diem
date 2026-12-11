@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import XLSX from 'xlsx-js-style';
 import { ConductSheetRow } from '../src/components/ConductSheetTable';
+import { resolveConductPeriodHeader } from '../src/lib/conductReportExport';
 
 test('conduct sheet excel generation matches photo structure', () => {
   const rows: ConductSheetRow[] = [
@@ -70,4 +71,23 @@ test('conduct sheet excel generation matches photo structure', () => {
   assert.equal(ws['C5'].v, -7);
   assert.equal(ws['D5'].v, 'Ngủ trong giờ (5 lần)\nKhông ghi bài (1 lần)\nKhông sách Địa (1 lần)');
   assert.equal(ws['E4'].v, '2đ đi học đầy đủ, 1đ tổ trưởng, 1 điểm 10 Lý');
+});
+
+test('resolveConductPeriodHeader uses actual month instead of hardcoded month 10', () => {
+  assert.deepEqual(resolveConductPeriodHeader('Tuần 14/ Tháng 12'), {
+    displayPeriod: 'Tuần 14/ Tháng 12',
+    cleanSheetName: 'T14-T12',
+  });
+  assert.deepEqual(resolveConductPeriodHeader('Tuần 14', 12), {
+    displayPeriod: 'Tuần 14/ Tháng 12',
+    cleanSheetName: 'T14-T12',
+  });
+  assert.deepEqual(resolveConductPeriodHeader('Tuần 14'), {
+    displayPeriod: 'Tuần 14',
+    cleanSheetName: 'Tuan_14',
+  });
+  assert.deepEqual(resolveConductPeriodHeader('Tháng 12'), {
+    displayPeriod: 'Tháng 12',
+    cleanSheetName: 'Thang_12',
+  });
 });
