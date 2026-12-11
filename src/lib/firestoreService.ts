@@ -247,50 +247,68 @@ export async function deleteDisciplineLogFromCloud(logId: string, deletedLog?: D
 
 export async function deleteDisciplineLogsBatchFromCloud(
   logsToDelete: DisciplineLog[],
-  editorName?: string
-): Promise<number> {
-  if (!logsToDelete || logsToDelete.length === 0) return 0;
+  editorName?: string,
+  onProgress?: (deletedCount: number, totalCount: number) => void
+): Promise<string[]> {
+  if (!logsToDelete || logsToDelete.length === 0) return [];
   const path = 'disciplineLogs (batch delete)';
-  const nowIso = new Date().toISOString();
   const actorName = editorName || 'GVCN';
-  const chunkSize = 100;
-  let deletedCount = 0;
+  // Keep chunkSize <= 3 so Firestore rule evaluation stays well under the per-transaction get()/exists() quota
+  const chunkSize = 3;
+  const deletedIds: string[] = [];
 
   try {
     for (let i = 0; i < logsToDelete.length; i += chunkSize) {
       const chunk = logsToDelete.slice(i, i + chunkSize);
-      const batch = writeBatch(db);
-      chunk.forEach((archivedLog) => {
-        batch.delete(doc(db, 'disciplineLogs', archivedLog.id));
-        if (auth.currentUser) {
-          batch.set(doc(db, 'disciplineTrash', archivedLog.id), {
-            teacherId: archivedLog.teacherId,
-            classId: archivedLog.classId,
-            log: archivedLog,
-            deletedAt: nowIso,
-            deletedBy: actorName,
-          });
-          batch.set(doc(collection(db, 'auditLogs')), {
-            schoolId: 'school_cdnghe01_bqp',
-            actorId: auth.currentUser.uid,
-            actorName,
-            action: 'DELETE_DISCIPLINE_LOG',
-            entityType: 'DisciplineLog',
-            entityId: archivedLog.id,
-            classId: archivedLog.classId,
-            teacherId: archivedLog.teacherId,
-            before: JSON.parse(JSON.stringify(archivedLog)),
-            createdAt: nowIso,
-          });
-        }
+      const nowIso = new Date().toISOString();
+
+      await runTransaction(db, async (tx) => {
+        // Firestore requires all reads before any writes inside a transaction
+        const snapshots = await Promise.all(
+          chunk.map((item) => tx.get(doc(db, 'disciplineLogs', item.id)))
+        );
+
+        snapshots.forEach((live, idx) => {
+          const fallbackItem = chunk[idx];
+          if (!live.exists()) {
+            deletedIds.push(fallbackItem.id);
+            return;
+          }
+          const archivedLog = live.data() as DisciplineLog;
+          tx.delete(doc(db, 'disciplineLogs', fallbackItem.id));
+          if (auth.currentUser) {
+            tx.set(doc(db, 'disciplineTrash', fallbackItem.id), {
+              teacherId: archivedLog.teacherId,
+              classId: archivedLog.classId,
+              log: archivedLog,
+              deletedAt: nowIso,
+              deletedBy: actorName,
+            });
+            tx.set(doc(collection(db, 'auditLogs')), {
+              schoolId: 'school_cdnghe01_bqp',
+              actorId: auth.currentUser.uid,
+              actorName,
+              action: 'DELETE_DISCIPLINE_LOG',
+              entityType: 'DisciplineLog',
+              entityId: fallbackItem.id,
+              classId: archivedLog.classId,
+              teacherId: archivedLog.teacherId,
+              before: JSON.parse(JSON.stringify(archivedLog)),
+              createdAt: nowIso,
+            });
+          }
+          deletedIds.push(fallbackItem.id);
+        });
       });
-      await batch.commit();
-      deletedCount += chunk.length;
+
+      if (onProgress) {
+        onProgress(Math.min(i + chunk.length, logsToDelete.length), logsToDelete.length);
+      }
     }
-    return deletedCount;
+    return deletedIds;
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
-    return deletedCount;
+    return deletedIds;
   }
 }
 

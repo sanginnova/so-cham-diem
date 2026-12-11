@@ -34,12 +34,14 @@ export const ClearWeekLogsModal: React.FC<ClearWeekLogsModalProps> = ({
 
   const [targetWeek, setTargetWeek] = useState<number>(defaultWeek);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [progressText, setProgressText] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setTargetWeek(defaultWeek);
       setErrorMsg(null);
+      setProgressText(null);
       setIsDeleting(false);
     }
   }, [isOpen, defaultWeek]);
@@ -76,16 +78,20 @@ export const ClearWeekLogsModal: React.FC<ClearWeekLogsModalProps> = ({
   const handleConfirm = async () => {
     if (isDeleting || weekTargetLogs.length === 0 || isLocked || userRole === 'monitor') return;
     setErrorMsg(null);
+    setProgressText(`Đang xóa 0 / ${weekTargetLogs.length} bản ghi...`);
     setIsDeleting(true);
     try {
       const editor = activeAccount?.displayName || classConfig.homeroomTeacher || 'GVCN';
-      const { deletedCount } = await deleteWeekDisciplineLogs(targetWeek, editor);
+      const { deletedCount } = await deleteWeekDisciplineLogs(targetWeek, editor, (done, total) => {
+        setProgressText(`Đang xóa ${done} / ${total} bản ghi...`);
+      });
       if (onDeleted) onDeleted(targetWeek, deletedCount);
       onClose();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Lỗi khi xóa dữ liệu tuần.');
     } finally {
       setIsDeleting(false);
+      setProgressText(null);
     }
   };
 
@@ -194,7 +200,7 @@ export const ClearWeekLogsModal: React.FC<ClearWeekLogsModalProps> = ({
               className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-xs transition cursor-pointer"
             >
               {isDeleting
-                ? 'Đang xóa...'
+                ? progressText || 'Đang xóa...'
                 : `Xác nhận xóa ${weekTargetLogs.length} bản ghi`}
             </button>
           )}

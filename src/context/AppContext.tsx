@@ -212,7 +212,11 @@ interface AppContextType extends ReturnType<typeof useHomeroomRecords> {
   moveDisciplineLogToWeek: (id: string, targetWeekNumber: number, editorName?: string, customNote?: string) => Promise<void>;
   batchMoveDisciplineLogsToWeek: (logIds: string[], targetWeekNumber: number, editorName?: string, customNote?: string) => Promise<{ movedCount: number; errors: string[] }>;
   deleteDisciplineLog: (id: string, editorName: string) => Promise<void>;
-  deleteWeekDisciplineLogs: (weekNumber: number, editorName?: string) => Promise<{ deletedCount: number }>;
+  deleteWeekDisciplineLogs: (
+    weekNumber: number,
+    editorName?: string,
+    onProgress?: (deleted: number, total: number) => void
+  ) => Promise<{ deletedCount: number }>;
   restoreDisciplineLog: (log: DisciplineLog) => Promise<void>;
   importDisciplineLogsBatch: (newLogs: Array<Omit<DisciplineLog, 'id' | 'createdAt' | 'updatedAt' | 'teacherId' | 'classId' | 'totalScore'>>) => Promise<{ imported: number }>;
 
@@ -1819,7 +1823,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Delete all entered discipline logs for an entire week (preserving monthly bonuses & moving to trash)
   const deleteWeekDisciplineLogs = async (
     weekNumber: number,
-    editorName = activeAccount?.displayName || classConfig.homeroomTeacher || 'GVCN'
+    editorName = activeAccount?.displayName || classConfig.homeroomTeacher || 'GVCN',
+    onProgress?: (deleted: number, total: number) => void
   ): Promise<{ deletedCount: number }> => {
     if (userRole === 'monitor') {
       throw new Error('Lớp trưởng không có quyền xóa toàn bộ dữ liệu tuần. Vui lòng báo Giáo viên chủ nhiệm!');
@@ -1841,11 +1846,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       throw new Error(`Học kỳ chứa Tuần ${weekNumber} đã được khóa. Không thể xóa dữ liệu.`);
     }
 
-    const targetIds = new Set(targetLogs.map((l) => l.id));
     try {
-      const deletedCount = await deleteDisciplineLogsBatchFromCloud(targetLogs, editorName);
-      setDisciplineLogs((prev) => prev.filter((l) => !targetIds.has(l.id)));
-      return { deletedCount };
+      const deletedIds = await deleteDisciplineLogsBatchFromCloud(targetLogs, editorName, onProgress);
+      const deletedSet = new Set(deletedIds);
+      setDisciplineLogs((prev) => prev.filter((l) => !deletedSet.has(l.id)));
+      return { deletedCount: deletedIds.length };
     } catch (err) {
       setCloudSyncError(String(err));
       throw err;
