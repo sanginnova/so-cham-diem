@@ -7,6 +7,7 @@ import {
   getTodayTeachingSlots,
   parseTimetableCell,
   parseTimetableFromText,
+  SAMPLE_TIMETABLE_RAW_TSV,
   exportTimetableToTsv,
   getWeekDates,
   getMondayOfCurrentWeek,
@@ -76,20 +77,35 @@ test('getWeekDates calculates accurate dates from Monday', () => {
   assert.equal(datesFri[4].displayDate, '23/10');
 });
 
-test('SAMPLE_TIMETABLE_SLOTS contains correct entries matching user images', () => {
+test('SAMPLE_TIMETABLE_SLOTS contains correct entries matching latest TKB', () => {
   assert.equal(SAMPLE_TIMETABLE_SLOTS['2_p1']?.className, '12B4');
   assert.equal(SAMPLE_TIMETABLE_SLOTS['2_p1']?.subjectName, 'HĐTN-HN');
   assert.equal(SAMPLE_TIMETABLE_SLOTS['3_p1']?.className, '12B4');
-  assert.equal(SAMPLE_TIMETABLE_SLOTS['5_p1']?.className, '12B4');
-  assert.equal(SAMPLE_TIMETABLE_SLOTS['5_p1']?.subjectName, 'Toán');
+  assert.equal(SAMPLE_TIMETABLE_SLOTS['3_p1']?.subjectName, 'Toán');
+  assert.equal(SAMPLE_TIMETABLE_SLOTS['5_p1']?.subjectName, 'HĐTN-HN');
   assert.equal(SAMPLE_TIMETABLE_SLOTS['6_p1']?.className, '12B1');
   assert.equal(SAMPLE_TIMETABLE_SLOTS['2_p2']?.className, '12B1');
+  assert.equal(SAMPLE_TIMETABLE_SLOTS['5_p2'], undefined);
   assert.equal(SAMPLE_TIMETABLE_SLOTS['5_p3']?.className, '12B6');
-  assert.equal(SAMPLE_TIMETABLE_SLOTS['6_p4']?.className, '12B4');
+  assert.equal(SAMPLE_TIMETABLE_SLOTS['4_p4']?.className, '12B4');
   assert.equal(SAMPLE_TIMETABLE_SLOTS['6_p4']?.subjectName, 'HĐTN-HN');
-  assert.equal(SAMPLE_TIMETABLE_SLOTS['5_p6']?.className, '10A17');
-  assert.equal(SAMPLE_TIMETABLE_SLOTS['6_p8']?.className, '10A17');
-  assert.equal(Object.keys(SAMPLE_TIMETABLE_SLOTS).length, 15);
+  assert.equal(SAMPLE_TIMETABLE_SLOTS['2_p6']?.className, '12B6');
+  assert.equal(SAMPLE_TIMETABLE_SLOTS['2_p6']?.subjectName, 'Ôn Toán');
+  assert.equal(SAMPLE_TIMETABLE_SLOTS['4_p7']?.className, '12B4');
+  assert.equal(SAMPLE_TIMETABLE_SLOTS['5_p6']?.className, '10D17');
+  assert.equal(SAMPLE_TIMETABLE_SLOTS['6_p8']?.className, '10D17');
+  assert.equal(SAMPLE_TIMETABLE_SLOTS['3_p8']?.className, '12B1');
+  assert.equal(SAMPLE_TIMETABLE_SLOTS['3_p9']?.subjectName, 'Ôn Toán');
+  assert.equal(Object.keys(SAMPLE_TIMETABLE_SLOTS).length, 21);
+});
+
+test('SAMPLE_TIMETABLE_RAW_TSV parses back to the same slots', () => {
+  const parsed = parseTimetableFromText(SAMPLE_TIMETABLE_RAW_TSV, 'mon-fri');
+  assert.equal(Object.keys(parsed).length, 21);
+  for (const [key, slot] of Object.entries(SAMPLE_TIMETABLE_SLOTS)) {
+    assert.equal(parsed[key]?.className, slot.className, key);
+    assert.equal(parsed[key]?.subjectName, slot.subjectName, key);
+  }
 });
 
 test('loadTeacherTimetable returns default when empty and persists updates', () => {

@@ -1297,7 +1297,7 @@ export function TeacherTimetableView({ onNavigateTab }: TeacherTimetableViewProp
                   onClick={() => setPasteRawText(SAMPLE_TIMETABLE_RAW_TSV.trim())}
                   className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                 >
-                  + Điền mẫu TKB (12B4, 12B1, 12B6, 10A17)
+                  + Điền mẫu TKB (12B4, 12B1, 12B6, 10D17)
                 </button>
               </div>
 

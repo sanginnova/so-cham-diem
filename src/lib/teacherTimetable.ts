@@ -1,4 +1,4 @@
-import XLSX from 'xlsx-js-style';
+﻿import XLSX from 'xlsx-js-style';
 
 export type TimetableMode = 'mon-sat' | 'mon-fri';
 
@@ -446,61 +446,55 @@ export function exportTimetableToTsv(
 }
 
 /**
- * Bộ dữ liệu mẫu thực tế trích xuất 100% chính xác từ TKB GVBM Thầy vừa gửi
- * Sáng (Tiết 1 -> 4):
- *  Tiết 1: Thứ 2 (12B4-HĐTN-HN), Thứ 3 (12B4-HĐTN-HN), Thứ 5 (12B4-Toán), Thứ 6 (12B1-Toán)
- *  Tiết 2: Thứ 2 (12B1-Toán), Thứ 3 (12B4-Toán), Thứ 5 (12B4-Toán), Thứ 6 (12B1-Toán)
- *  Tiết 3: Thứ 5 (12B6-Toán), Thứ 6 (12B6-Toán)
- *  Tiết 4: Thứ 5 (12B6-Toán), Thứ 6 (12B4-HĐTN-HN)
- * Chiều (Tiết 1 -> 3, tương ứng tiết 6, 7, 8):
- *  Tiết 1 Chiều: Thứ 5 (10A17-Toán)
- *  Tiết 2 Chiều: Thứ 5 (10A17-Toán)
- *  Tiết 3 Chiều: Thứ 6 (10A17-Toán)
+ * Bộ dữ liệu mẫu TKB GVBM (cập nhật mới nhất, Thứ 2 → Thứ 6)
+ * Sáng: T1 (12B4-HĐTN-HN | 12B4-Toán | - | 12B4-HĐTN-HN | 12B1-Toán), T2 (12B1-Toán | 12B4-Toán | - | - | 12B1-Toán),
+ *       T3 (Thứ 5, 6: 12B6-Toán), T4 (Thứ 4: 12B4-Toán, Thứ 5: 12B6-Toán, Thứ 6: 12B4-HĐTN-HN)
+ * Chiều: T1-2 (Thứ 2: 12B6-Ôn Toán, Thứ 4: 12B4-Ôn Toán, Thứ 5: 10D17-Toán), T3 (Thứ 3: 12B1-Ôn Toán, Thứ 6: 10D17-Toán), T4 (Thứ 3: 12B1-Ôn Toán)
  */
 export const SAMPLE_TIMETABLE_SLOTS: Record<string, TimetableSlot> = {
-  // Sáng:
-  // Tiết 1: Thứ 2 (12B4-HĐTN-HN), Thứ 3 (12B4-HĐTN-HN), Thứ 5 (12B4-Toán), Thứ 6 (12B1-Toán)
+  // Sáng - Tiết 1
   '2_p1': { dayOfWeek: 2, period: 1, className: '12B4', subjectName: 'HĐTN-HN' },
-  '3_p1': { dayOfWeek: 3, period: 1, className: '12B4', subjectName: 'HĐTN-HN' },
-  '5_p1': { dayOfWeek: 5, period: 1, className: '12B4', subjectName: 'Toán' },
+  '3_p1': { dayOfWeek: 3, period: 1, className: '12B4', subjectName: 'Toán' },
+  '5_p1': { dayOfWeek: 5, period: 1, className: '12B4', subjectName: 'HĐTN-HN' },
   '6_p1': { dayOfWeek: 6, period: 1, className: '12B1', subjectName: 'Toán' },
-
-  // Tiết 2: Thứ 2 (12B1-Toán), Thứ 3 (12B4-Toán), Thứ 5 (12B4-Toán), Thứ 6 (12B1-Toán)
+  // Sáng - Tiết 2
   '2_p2': { dayOfWeek: 2, period: 2, className: '12B1', subjectName: 'Toán' },
   '3_p2': { dayOfWeek: 3, period: 2, className: '12B4', subjectName: 'Toán' },
-  '5_p2': { dayOfWeek: 5, period: 2, className: '12B4', subjectName: 'Toán' },
   '6_p2': { dayOfWeek: 6, period: 2, className: '12B1', subjectName: 'Toán' },
-
-  // Tiết 3: Thứ 5 (12B6-Toán), Thứ 6 (12B6-Toán)
+  // Sáng - Tiết 3
   '5_p3': { dayOfWeek: 5, period: 3, className: '12B6', subjectName: 'Toán' },
   '6_p3': { dayOfWeek: 6, period: 3, className: '12B6', subjectName: 'Toán' },
-
-  // Tiết 4: Thứ 5 (12B6-Toán), Thứ 6 (12B4-HĐTN-HN)
+  // Sáng - Tiết 4
+  '4_p4': { dayOfWeek: 4, period: 4, className: '12B4', subjectName: 'Toán' },
   '5_p4': { dayOfWeek: 5, period: 4, className: '12B6', subjectName: 'Toán' },
   '6_p4': { dayOfWeek: 6, period: 4, className: '12B4', subjectName: 'HĐTN-HN' },
 
-  // Chiều (Tiết 1 -> 5, tương ứng period 6 -> 10):
-  // Chiều Tiết 1 (period 6): Thứ 5 (10A17-Toán)
-  '5_p6': { dayOfWeek: 5, period: 6, className: '10A17', subjectName: 'Toán' },
-
-  // Chiều Tiết 2 (period 7): Thứ 5 (10A17-Toán)
-  '5_p7': { dayOfWeek: 5, period: 7, className: '10A17', subjectName: 'Toán' },
-
-  // Chiều Tiết 3 (period 8): Thứ 6 (10A17-Toán)
-  '6_p8': { dayOfWeek: 6, period: 8, className: '10A17', subjectName: 'Toán' },
+  // Chiều - Tiết 1 (period 6)
+  '2_p6': { dayOfWeek: 2, period: 6, className: '12B6', subjectName: 'Ôn Toán' },
+  '4_p6': { dayOfWeek: 4, period: 6, className: '12B4', subjectName: 'Ôn Toán' },
+  '5_p6': { dayOfWeek: 5, period: 6, className: '10D17', subjectName: 'Toán' },
+  // Chiều - Tiết 2 (period 7)
+  '2_p7': { dayOfWeek: 2, period: 7, className: '12B6', subjectName: 'Ôn Toán' },
+  '4_p7': { dayOfWeek: 4, period: 7, className: '12B4', subjectName: 'Ôn Toán' },
+  '5_p7': { dayOfWeek: 5, period: 7, className: '10D17', subjectName: 'Toán' },
+  // Chiều - Tiết 3 (period 8)
+  '3_p8': { dayOfWeek: 3, period: 8, className: '12B1', subjectName: 'Ôn Toán' },
+  '6_p8': { dayOfWeek: 6, period: 8, className: '10D17', subjectName: 'Toán' },
+  // Chiều - Tiết 4 (period 9)
+  '3_p9': { dayOfWeek: 3, period: 9, className: '12B1', subjectName: 'Ôn Toán' },
 };
 
 export const SAMPLE_TIMETABLE_RAW_TSV = `Sáng\t\t\tThứ 2\tThứ 3\tThứ 4\tThứ 5\tThứ 6\tThứ 7
-\tTiết 1\t7h15-8h00\t12B4-HĐTN-HN\t12B4-HĐTN-HN\t\t12B4-Toán\t12B1-Toán\t
-\tTiết 2\t8h05-8h50\t12B1-Toán\t12B4-Toán\t\t12B4-Toán\t12B1-Toán\t
+\tTiết 1\t7h15-8h00\t12B4-HĐTN-HN\t12B4-Toán\t\t12B4-HĐTN-HN\t12B1-Toán\t
+\tTiết 2\t8h05-8h50\t12B1-Toán\t12B4-Toán\t\t\t12B1-Toán\t
 \tTiết 3\t9h00-9h45\t\t\t\t12B6-Toán\t12B6-Toán\t
-\tTiết 4\t9h50-10h35\t\t\t\t12B6-Toán\t12B4-HĐTN-HN\t
+\tTiết 4\t9h50-10h35\t\t\t12B4-Toán\t12B6-Toán\t12B4-HĐTN-HN\t
 \tTiết 5\t10h40-11h25\t\t\t\t\t\t
 Chiều\t\t\tThứ 2\tThứ 3\tThứ 4\tThứ 5\tThứ 6\tThứ 7
-\tTiết 1\t13h30-14h15\t\t\t\t10A17-Toán\t\t
-\tTiết 2\t14h20-15h05\t\t\t\t10A17-Toán\t\t
-\tTiết 3\t15h15-16h00\t\t\t\t\t10A17-Toán\t
-\tTiết 4\t16h05-16h50\t\t\t\t\t\t
+\tTiết 1\t13h30-14h15\t12B6-Ôn Toán\t\t12B4-Ôn Toán\t10D17-Toán\t\t
+\tTiết 2\t14h20-15h05\t12B6-Ôn Toán\t\t12B4-Ôn Toán\t10D17-Toán\t\t
+\tTiết 3\t15h15-16h00\t\t12B1-Ôn Toán\t\t\t10D17-Toán\t
+\tTiết 4\t16h05-16h50\t\t12B1-Ôn Toán\t\t\t\t
 \tTiết 5\t16h55-17h40\t\t\t\t\t\t`;
 
 /**
